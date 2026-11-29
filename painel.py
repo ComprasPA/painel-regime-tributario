@@ -355,6 +355,8 @@ def secao_situacao_fiscal(df_controle: pd.DataFrame, horario: str):
         "CNPJ": v["CNPJ"],
         "Situação": v["SITUACAO_CADASTRAL"],
         "Regime (Receita)": v["REGIME_RECEITA"],
+        "Regime informado": v["CNPJ"].map(dict(zip(df_controle["ID"], df_controle["REGIME_INFORMADO"]))).fillna(""),
+        "Status (levantamento)": v["CNPJ"].map(dict(zip(df_controle["ID"], df_controle["STATUS"].map(ROTULO).fillna(df_controle["STATUS"])))).fillna(""),
         "CND": v["CND"],
         "Protestos": v["PROTESTOS"],
         "SUFRAMA": v["SUFRAMA"],
