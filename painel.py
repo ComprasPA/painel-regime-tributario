@@ -275,6 +275,102 @@ def semaforo_fiscal(horario: str) -> pd.Series:
     return df.set_index("CNPJ")["SEMAFORO"]
 
 
+@st.cache_data(max_entries=3, show_spinner=False)
+def situacao_fiscal(horario: str) -> pd.DataFrame:
+    """Aba SituacaoFiscal (consulta mensal): uma leitura por horário de atualização."""
+    try:
+        from regime.planilha import planilha
+        valores = planilha().worksheet("SituacaoFiscal").get_all_values()
+    except Exception:
+        return pd.DataFrame()
+    df = pd.DataFrame(valores[1:], columns=valores[0])
+    df["CNPJ"] = df["CNPJ"].astype(str).str.zfill(14)
+    return df
+
+
+EMOJI_SEMAFORO = {"Verde": "🟢", "Amarelo": "🟡", "Vermelho": "🔴"}
+
+
+def legenda_semaforo() -> str:
+    return ('<div style="display:flex;gap:24px;flex-wrap:wrap;font-size:14px;margin:8px 0 12px">'
+            '<span><b style="color:#4FBF86">●</b> <b>Verde</b>: regime conhecido e regularidade confirmada</span>'
+            '<span><b style="color:#E0B460">●</b> <b>Amarelo</b>: a confirmar (Simples, MEI ou regularidade não verificada)</span>'
+            '<span><b style="color:#E58A77">●</b> <b>Vermelho</b>: irregularidade cadastral</span></div>')
+
+
+def detalhe_fiscal(r: pd.Series):
+    st.markdown(f"**{r['Fornecedor'] or r['CNPJ']}**")
+    a, b, c = st.columns(3)
+    cadastro = (f"**Cadastro**\n\nCNPJ {r['CNPJ']}\n\nSituação: {r['SITUACAO_CADASTRAL']}\n\n"
+                f"Regime: {r['REGIME_RECEITA']}")
+    consultas = (f"**Consultas**\n\nCND: {r['CND']}\n\nProtestos: {r['PROTESTOS']}\n\n"
+                 f"SUFRAMA: {r['SUFRAMA']}\n\nCADIN: {r['CADIN']}")
+    semaforo = f"**Semáforo: {r['SEMAFORO']}**\n\n{r['MOTIVO_SEMAFORO']}"
+    with a.container(border=True):
+        st.markdown(cadastro)
+    with b.container(border=True):
+        st.markdown(consultas)
+    with c.container(border=True):
+        st.markdown(semaforo)
+
+
+def secao_situacao_fiscal(df_controle: pd.DataFrame, horario: str):
+    sf = situacao_fiscal(horario)
+    st.write("")
+    st.markdown("**Situação fiscal dos fornecedores**")
+    st.caption("Consulta mensal (dia 1, 06:00). CND, protestos e SUFRAMA ainda pendentes.")
+    if sf.empty:
+        st.info("Ainda não há consulta gravada na aba SituacaoFiscal.")
+        return
+    cont = sf["SEMAFORO"].value_counts()
+    c = st.columns(4)
+    kpi(c[0], "Consultados", len(sf), "CNPJs com compra no período")
+    kpi(c[1], "Verde", int(cont.get("Verde", 0)), "regularidade confirmada")
+    kpi(c[2], "Amarelo", int(cont.get("Amarelo", 0)), "a confirmar")
+    kpi(c[3], "Vermelho", int(cont.get("Vermelho", 0)), "irregularidade cadastral")
+    st.markdown(legenda_semaforo(), unsafe_allow_html=True)
+    f1, f2, f3, f4 = st.columns([3, 2, 2, 2])
+    busca = f1.text_input("Buscar fornecedor ou CNPJ", key="busca_fiscal", placeholder="Nome ou CNPJ")
+    sem_sel = f2.selectbox("Semáforo", ["Todos", "Verde", "Amarelo", "Vermelho"], key="sem_fiscal")
+    sit_sel = f3.selectbox("Situação", ["Todas"] + sorted(sf["SITUACAO_CADASTRAL"].unique()), key="sit_fiscal")
+    reg_sel = f4.selectbox("Regime (Receita)", ["Todos"] + sorted(sf["REGIME_RECEITA"].unique()), key="reg_fiscal")
+    v = sf.copy()
+    v["Fornecedor"] = v["CNPJ"].map(dict(zip(df_controle["ID"], df_controle["FORNECEDOR"]))).fillna("")
+    if busca:
+        b = busca.strip().upper()
+        dig = "".join(ch for ch in b if ch.isdigit())
+        mask = v["Fornecedor"].str.upper().str.contains(b, regex=False)
+        if dig:
+            mask |= v["CNPJ"].str.contains(dig, regex=False)
+        v = v[mask]
+    if sem_sel != "Todos":
+        v = v[v["SEMAFORO"] == sem_sel]
+    if sit_sel != "Todas":
+        v = v[v["SITUACAO_CADASTRAL"] == sit_sel]
+    if reg_sel != "Todos":
+        v = v[v["REGIME_RECEITA"] == reg_sel]
+    v = v.reset_index(drop=True)
+    abc = abc_fornecedores(horario).set_index("CNPJ")
+    tabela = pd.DataFrame({
+        "Fornecedor": v["Fornecedor"],
+        "CNPJ": v["CNPJ"],
+        "Situação": v["SITUACAO_CADASTRAL"],
+        "Regime (Receita)": v["REGIME_RECEITA"],
+        "CND": v["CND"],
+        "Protestos": v["PROTESTOS"],
+        "SUFRAMA": v["SUFRAMA"],
+        "Semáforo": v["SEMAFORO"].map(lambda s: f"{EMOJI_SEMAFORO.get(s, '')} {s}"),
+        "ABC valor": v["CNPJ"].map(abc["ABC_VALOR"]).fillna(""),
+    })
+    st.caption(f"{len(tabela)} fornecedor(es) · clique em uma linha para ver o detalhe")
+    evento = st.dataframe(tabela, hide_index=True, width="stretch", height=420, on_select="rerun",
+                          selection_mode="single-row", key="tab_fiscal")
+    linhas = evento.selection.rows if evento and evento.selection else []
+    if linhas:
+        detalhe_fiscal(v.iloc[linhas[0]])
+
+
+
 def painel():
     agora = agora_dt()
     try:
@@ -396,6 +492,7 @@ def painel():
     bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
                        width="stretch")
     st.dataframe(vis, hide_index=True, width="stretch", height=460)
+    secao_situacao_fiscal(df, horario_vigente(agora).isoformat())
 
 
 painel()
