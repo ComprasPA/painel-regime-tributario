@@ -262,6 +262,19 @@ def formulario_manual(df: pd.DataFrame):
 
 
 @st.fragment(run_every=VERIFICAR_HORARIO_SEG)
+@st.cache_data(max_entries=3, show_spinner=False)
+def semaforo_fiscal(horario: str) -> pd.Series:
+    """Semáforo por CNPJ (aba SituacaoFiscal). Só a classe: no app público não aparecem situação nem valores."""
+    try:
+        from regime.planilha import planilha
+        valores = planilha().worksheet("SituacaoFiscal").get_all_values()
+    except Exception:
+        return pd.Series(dtype=str)
+    df = pd.DataFrame(valores[1:], columns=valores[0])
+    df["CNPJ"] = df["CNPJ"].astype(str).str.zfill(14)
+    return df.set_index("CNPJ")["SEMAFORO"]
+
+
 def painel():
     agora = agora_dt()
     try:
@@ -354,6 +367,7 @@ def painel():
     abc = abc_fornecedores(horario_vigente(agora).isoformat()).set_index("CNPJ")
     tab["ABC qtd."] = tab["ID"].map(abc["ABC_QTD"]).fillna("")
     tab["ABC valor"] = tab["ID"].map(abc["ABC_VALOR"]).fillna("")
+    tab["Semáforo fiscal"] = tab["ID"].map(semaforo_fiscal(horario_vigente(agora).isoformat())).fillna("")
     if busca:
         b = busca.strip().upper()
         dig = "".join(ch for ch in b if ch.isdigit())
@@ -372,7 +386,7 @@ def painel():
 
     tab["Origem do regime"] = tab["ORIGEM_REGIME"].where(tab["ORIGEM_REGIME"] != "",
                                                           tab["REGIME_INFORMADO"].map(lambda x: "e-mail" if x else ""))
-    vis = tab[["FORNECEDOR", "CNPJ", "Status", "REGIME_INFORMADO", "Origem do regime", "REGIME_SUGERIDO_API", "Divergência", "ABC qtd.", "ABC valor",
+    vis = tab[["FORNECEDOR", "CNPJ", "Status", "REGIME_INFORMADO", "Origem do regime", "REGIME_SUGERIDO_API", "Divergência", "ABC qtd.", "ABC valor", "Semáforo fiscal",
                "DOCUMENTO_RECEBIDO", "DATA_ENVIO", "QTD_LEMBRETES", "DATA_RESPOSTA", "EMAILS", "OBSERVACOES"]].rename(columns={
         "FORNECEDOR": "Fornecedor", "REGIME_INFORMADO": "Regime informado", "REGIME_SUGERIDO_API": "Sugerido (API)",
         "DOCUMENTO_RECEBIDO": "Documento", "DATA_ENVIO": "Enviado em", "QTD_LEMBRETES": "Lembretes",
