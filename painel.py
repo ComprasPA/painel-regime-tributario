@@ -335,7 +335,7 @@ def secao_situacao_fiscal(df_controle: pd.DataFrame, horario: str):
     sit_sel = f3.selectbox("Situação", ["Todas"] + sorted(sf["SITUACAO_CADASTRAL"].unique()), key="sit_fiscal")
     reg_sel = f4.selectbox("Regime (Receita)", ["Todos"] + sorted(sf["REGIME_RECEITA"].unique()), key="reg_fiscal")
     v = sf.copy()
-    v["Fornecedor"] = v["CNPJ"].map(dict(zip(df_controle["ID"], df_controle["FORNECEDOR"]))).fillna("")
+    v["Fornecedor"] = v["CNPJ"].map(dict(zip(df_controle["ID"], df_controle["FORNECEDOR"]))).fillna(v["NOME"] if "NOME" in v else "")
     if busca:
         b = busca.strip().upper()
         dig = "".join(ch for ch in b if ch.isdigit())
@@ -369,6 +369,91 @@ def secao_situacao_fiscal(df_controle: pd.DataFrame, horario: str):
     if linhas:
         detalhe_fiscal(v.iloc[linhas[0]])
 
+
+
+# Login suspenso: deixar False até a diretriz para ativar. Com True, exige código enviado ao e-mail corporativo.
+LOGIN_ATIVO = False
+DOMINIO_PERMITIDO = "@parenteandrade.com.br"
+VALIDADE_CODIGO_SEG = 600
+MAX_TENTATIVAS = 5
+
+
+def email_permitido(email: str) -> bool:
+    e = (email or "").strip().lower()
+    local = e[: -len(DOMINIO_PERMITIDO)] if e.endswith(DOMINIO_PERMITIDO) else ""
+    return bool(local) and "@" not in local and " " not in e
+
+
+def _hash_codigo(email: str, codigo: str) -> str:
+    import hashlib
+    return hashlib.sha256(f"{email}:{codigo}".encode("utf-8")).hexdigest()
+
+
+def enviar_codigo(email: str, codigo: str) -> None:
+    import smtplib
+    from email.message import EmailMessage
+    smtp = st.secrets["smtp"]
+    msg = EmailMessage()
+    msg["Subject"] = "Código de acesso ao painel de regime tributário"
+    msg["From"] = smtp["remetente"]
+    msg["To"] = email
+    msg.set_content(f"Seu código de acesso: {codigo}\n"
+                    "Ele vale por 10 minutos. Se não foi você que pediu, ignore este e-mail.")
+    with smtplib.SMTP(smtp["host"], int(smtp.get("porta", 587)), timeout=30) as servidor:
+        servidor.starttls()
+        servidor.login(smtp["usuario"], smtp["senha"])
+        servidor.send_message(msg)
+
+
+def tela_login():
+    import secrets
+    import time
+    s = st.session_state
+    st.markdown("### Acesso restrito")
+    st.caption(f"Entre com seu e-mail {DOMINIO_PERMITIDO} para receber um código de acesso.")
+    if s.get("etapa_login", "email") == "email":
+        with st.form("form_email"):
+            email = st.text_input("E-mail corporativo")
+            pedir = st.form_submit_button("Enviar código")
+        if pedir:
+            if not email_permitido(email):
+                st.error(f"Use um e-mail {DOMINIO_PERMITIDO}.")
+                return
+            email = email.strip().lower()
+            codigo = f"{secrets.randbelow(1000000):06d}"
+            try:
+                enviar_codigo(email, codigo)
+            except Exception:
+                st.error("Não foi possível enviar o código agora. Tente de novo em alguns minutos.")
+                return
+            s["etapa_login"] = "codigo"
+            s["login_email"] = email
+            s["login_hash"] = _hash_codigo(email, codigo)
+            s["login_expira"] = time.time() + VALIDADE_CODIGO_SEG
+            s["login_tentativas"] = 0
+            st.rerun()
+    else:
+        st.write(f"Código enviado para **{s['login_email']}**.")
+        with st.form("form_codigo"):
+            digitado = st.text_input("Código de 6 dígitos", max_chars=6)
+            entrar = st.form_submit_button("Entrar")
+        if entrar:
+            if time.time() > s["login_expira"]:
+                st.error("Código expirado. Peça um novo código.")
+            elif s["login_tentativas"] >= MAX_TENTATIVAS:
+                st.error("Muitas tentativas. Peça um novo código.")
+            elif _hash_codigo(s["login_email"], digitado.strip()) == s["login_hash"]:
+                s["usuario"] = s["login_email"]
+                for chave in ("etapa_login", "login_email", "login_hash", "login_expira", "login_tentativas"):
+                    s.pop(chave, None)
+                st.rerun()
+            else:
+                s["login_tentativas"] += 1
+                st.error("Código incorreto.")
+        if st.button("Usar outro e-mail"):
+            for chave in ("etapa_login", "login_email", "login_hash", "login_expira", "login_tentativas"):
+                s.pop(chave, None)
+            st.rerun()
 
 
 def painel():
@@ -463,7 +548,7 @@ def painel():
     abc = abc_fornecedores(horario_vigente(agora).isoformat()).set_index("CNPJ")
     tab["ABC qtd."] = tab["ID"].map(abc["ABC_QTD"]).fillna("")
     tab["ABC valor"] = tab["ID"].map(abc["ABC_VALOR"]).fillna("")
-    tab["Semáforo fiscal"] = tab["ID"].map(semaforo_fiscal(horario_vigente(agora).isoformat())).fillna("")
+    tab["Semáforo fiscal"] = tab["ID"].map(semaforo_fiscal(horario_vigente(agora).isoformat())).map(lambda s: EMOJI_SEMAFORO.get(s, "")).fillna("")
     if busca:
         b = busca.strip().upper()
         dig = "".join(ch for ch in b if ch.isdigit())
@@ -495,6 +580,16 @@ def painel():
     secao_situacao_fiscal(df, horario_vigente(agora).isoformat())
 
 
+if LOGIN_ATIVO and "usuario" not in st.session_state:
+    tela_login()
+    st.markdown('<div class="signature-fixed">Created by SS.</div>', unsafe_allow_html=True)
+    st.stop()
+if LOGIN_ATIVO:
+  with st.sidebar:
+    st.caption(f"Acesso: {st.session_state['usuario']}")
+    if st.button("Sair"):
+        st.session_state.pop("usuario", None)
+        st.rerun()
 painel()
 st.markdown('<div class="signature-fixed">Created by SS.</div>', unsafe_allow_html=True)
 st.markdown('<style>@media (min-width: 641px) {.assinatura-mobile {display:none;}}</style><p class="assinatura-mobile" style="font-size:11px;font-weight:700;color:#7a8a8a;margin-top:24px">Created by SS.</p>', unsafe_allow_html=True)
