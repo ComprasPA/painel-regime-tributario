@@ -548,6 +548,14 @@ def painel():
     tab["ABC qtd."] = tab["ID"].map(abc["ABC_QTD"]).fillna("")
     tab["ABC valor"] = tab["ID"].map(abc["ABC_VALOR"]).fillna("")
     tab["Semáforo fiscal"] = tab["ID"].map(semaforo_fiscal(horario_vigente(agora).isoformat())).map(lambda s: EMOJI_SEMAFORO.get(s, "")).fillna("")
+    sf = situacao_fiscal(horario_vigente(agora).isoformat())
+    if sf.empty:
+        sf = pd.DataFrame(columns=["CNPJ", "SITUACAO_CADASTRAL", "CND", "PROTESTOS", "SUFRAMA"])
+    sf = sf.set_index("CNPJ")
+    tab["Situação"] = tab["ID"].map(sf["SITUACAO_CADASTRAL"]).fillna("")
+    tab["CND"] = tab["ID"].map(sf["CND"]).fillna("")
+    tab["Protestos"] = tab["ID"].map(sf["PROTESTOS"]).fillna("")
+    tab["SUFRAMA"] = tab["ID"].map(sf["SUFRAMA"]).fillna("")
     if busca:
         b = busca.strip().upper()
         dig = "".join(ch for ch in b if ch.isdigit())
@@ -566,7 +574,7 @@ def painel():
 
     tab["Origem do regime"] = tab["ORIGEM_REGIME"].where(tab["ORIGEM_REGIME"] != "",
                                                           tab["REGIME_INFORMADO"].map(lambda x: "e-mail" if x else ""))
-    vis = tab[["FORNECEDOR", "CNPJ", "Status", "REGIME_INFORMADO", "Origem do regime", "REGIME_SUGERIDO_API", "Divergência", "ABC qtd.", "ABC valor", "Semáforo fiscal",
+    vis = tab[["FORNECEDOR", "CNPJ", "Status", "REGIME_INFORMADO", "Origem do regime", "REGIME_SUGERIDO_API", "Divergência", "ABC qtd.", "ABC valor", "Semáforo fiscal", "Situação", "CND", "Protestos", "SUFRAMA",
                "DOCUMENTO_RECEBIDO", "DATA_ENVIO", "QTD_LEMBRETES", "DATA_RESPOSTA", "EMAILS", "OBSERVACOES"]].rename(columns={
         "FORNECEDOR": "Fornecedor", "REGIME_INFORMADO": "Regime informado", "REGIME_SUGERIDO_API": "Sugerido (API)",
         "DOCUMENTO_RECEBIDO": "Documento", "DATA_ENVIO": "Enviado em", "QTD_LEMBRETES": "Lembretes",
