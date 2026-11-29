@@ -350,7 +350,6 @@ def secao_situacao_fiscal(df_controle: pd.DataFrame, horario: str):
     if reg_sel != "Todos":
         v = v[v["REGIME_RECEITA"] == reg_sel]
     v = v.reset_index(drop=True)
-    abc = abc_fornecedores(horario).set_index("CNPJ")
     tabela = pd.DataFrame({
         "Fornecedor": v["Fornecedor"],
         "CNPJ": v["CNPJ"],
@@ -359,8 +358,6 @@ def secao_situacao_fiscal(df_controle: pd.DataFrame, horario: str):
         "CND": v["CND"],
         "Protestos": v["PROTESTOS"],
         "SUFRAMA": v["SUFRAMA"],
-        "Semáforo": v["SEMAFORO"].map(lambda s: f"{EMOJI_SEMAFORO.get(s, '')} {s}"),
-        "ABC valor": v["CNPJ"].map(abc["ABC_VALOR"]).fillna(""),
     })
     st.caption(f"{len(tabela)} fornecedor(es) · clique em uma linha para ver o detalhe")
     evento = st.dataframe(tabela, hide_index=True, width="stretch", height=420, on_select="rerun",
