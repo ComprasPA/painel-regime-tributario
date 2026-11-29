@@ -542,6 +542,16 @@ def painel():
     abc_valor_sel = f5.selectbox("ABC valor", ["Todas", "A", "B", "C"], key="abc_valor_sel")
 
     tab = df.copy()
+    # uma tabela só: inclui os CNPJs da situação fiscal que não estão no levantamento (sem envio)
+    sf_todos = situacao_fiscal(horario_vigente(agora).isoformat())
+    if not sf_todos.empty:
+        fora = sf_todos[~sf_todos["CNPJ"].isin(df["ID"])]
+        if not fora.empty:
+            extra = pd.DataFrame("", index=range(len(fora)), columns=df.columns)
+            extra["ID"] = fora["CNPJ"].values
+            extra["CNPJ"] = fora["CNPJ"].values
+            extra["FORNECEDOR"] = fora["NOME"].values if "NOME" in fora.columns else ""
+            tab = pd.concat([tab, extra], ignore_index=True)
     tab["Status"] = tab["STATUS"].map(ROTULO).fillna(tab["STATUS"])
     tab["Divergência"] = tab.apply(lambda r: "Sim" if diverge(r["REGIME_INFORMADO"], r["REGIME_SUGERIDO_API"]) else "", axis=1)
     abc = abc_fornecedores(horario_vigente(agora).isoformat()).set_index("CNPJ")
@@ -584,7 +594,6 @@ def painel():
     bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
                        width="stretch")
     st.dataframe(vis, hide_index=True, width="stretch", height=460)
-    secao_situacao_fiscal(df, horario_vigente(agora).isoformat())
 
 
 if LOGIN_ATIVO and "usuario" not in st.session_state:
