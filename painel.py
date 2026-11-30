@@ -875,7 +875,7 @@ def painel():
         p1, p2 = st.columns([3, 2])
         periodo = p1.radio("Período", ["Tudo", "2024", "2025", "2026", "Últimos 12 meses"], horizontal=True, key="per")
         contrato_lbl = p2.radio("Fornecedores", ["Todos", "Sem contrato", "Com contrato vigente"], horizontal=True, key="ctr")
-        s1, s3 = st.columns([5, 1.5])
+        s1, s3 = st.columns([10, 1.5])
         recorte = s1.radio("Semestre ou trimestre (um por vez)", ["—", "1º sem", "2º sem", "T1", "T2", "T3", "T4"],
                            horizontal=True, key="recorte")
         ano_sr = s3.selectbox("Ano do recorte", ["2024", "2025", "2026"], index=2, key="ano_sr")
