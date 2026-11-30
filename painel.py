@@ -828,15 +828,20 @@ def mostrar_fornecedor(linha: dict) -> None:
         return str(valor)
     blocos = []
     for titulo, campos in GRUPOS_POPUP:
-        linhas = "".join(f'<tr><td class="pop-rot">{h.escape(r)}</td><td class="pop-val">{h.escape(texto(c))}</td></tr>'
-                         for r, c in campos)
-        blocos.append(f'<div class="pop-bloco"><div class="pop-tit">{titulo}</div><table class="pop">{linhas}</table></div>')
-    st.markdown(TABELA_CSS + '<style>.pop-bloco{margin:10px 0 14px}.pop-tit{font-size:11px;font-weight:700;'
-                'letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:4px}'
-                '.pop{width:100%;border-collapse:collapse;font-size:14px}'
-                '.pop td{padding:7px 4px;border-bottom:1px solid rgba(128,128,128,.18)}'
-                '.pop-rot{opacity:.75;width:45%}.pop-val{font-weight:600;text-align:right}</style>'
-                + "".join(blocos), unsafe_allow_html=True)
+        itens = "".join(f'<div class="pop-item"><div class="pop-rot">{h.escape(r)}</div>'
+                        f'<div class="pop-val">{h.escape(texto(c))}</div></div>' for r, c in campos)
+        blocos.append(f'<div class="pop-caixa"><div class="pop-tit">{titulo}</div>'
+                      f'<div class="pop-grade">{itens}</div></div>')
+    st.markdown('<style>'
+                '.pop-caixa{border:1px solid rgba(128,128,128,.2);border-radius:14px;padding:12px 16px;margin:10px 0;'
+                'box-shadow:0 1px 2px rgba(0,0,0,.12)}'
+                '.pop-tit{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:8px}'
+                '.pop-grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 18px}'
+                '.pop-item{min-width:0}'
+                '.pop-rot{font-size:12px;opacity:.65}'
+                '.pop-val{font-size:14px;font-weight:600;overflow-wrap:anywhere}'
+                '@media (max-width:640px){.pop-grade{grid-template-columns:repeat(2,minmax(0,1fr))}}'
+                '</style>' + "".join(blocos), unsafe_allow_html=True)
 
 
 @st.fragment(run_every=VERIFICAR_HORARIO_SEG)
