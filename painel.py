@@ -544,6 +544,10 @@ TABELA_CSS = """<style>
 .rel .s{font-size:12px;opacity:.65;margin-top:2px}
 .abc{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;font-weight:700;font-size:12px}
 .abc.A{background:#0F6A5C;color:#fff}.abc.B{background:#5E9C8F;color:#fff}.abc.C{background:#D3E3DE;color:#17262E}
+.obs{position:relative;display:inline-block}
+.obs summary{cursor:pointer;text-decoration:underline;list-style:none;white-space:nowrap}
+.obs summary::-webkit-details-marker{display:none}
+.obs-box{position:absolute;z-index:5;top:1.8em;left:0;width:min(360px,80vw);padding:12px;border:1px solid rgba(128,128,128,.35);border-radius:10px;background:Canvas;color:CanvasText;box-shadow:0 8px 24px rgba(0,0,0,.25);white-space:pre-wrap;font-size:13px;line-height:1.4}
 </style>"""
 
 
@@ -583,6 +587,13 @@ def tabela_relatorio(linhas: pd.DataFrame) -> str:
                 cel, classe = f"<b>{h.escape(t)}</b>", "nw"
             elif c in ("ABC qtd.", "ABC valor"):
                 cel, classe = (f'<span class="abc {h.escape(t)}">{h.escape(t)}</span>' if t else ""), ""
+            elif c in ("Observações", "OBSERVACOES"):
+                if t:
+                    cel = (f'<details class="obs"><summary>ver</summary>'
+                           f'<div class="obs-box">{h.escape(t)}</div></details>')
+                else:
+                    cel = ""
+                classe = "nw"
             elif c in ("Valor no período", "Ticket"):
                 try:
                     cel = f"R$ {_brl(float(v))}"
