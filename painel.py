@@ -547,7 +547,7 @@ TABELA_CSS = """<style>
 .obs{position:relative;display:inline-block}
 .obs summary{cursor:pointer;text-decoration:underline;list-style:none;white-space:nowrap}
 .obs summary::-webkit-details-marker{display:none}
-.obs-box{position:absolute;z-index:5;top:1.8em;left:0;width:min(360px,80vw);padding:12px;border:1px solid rgba(128,128,128,.35);border-radius:10px;background:Canvas;color:CanvasText;box-shadow:0 8px 24px rgba(0,0,0,.25);white-space:pre-wrap;font-size:13px;line-height:1.4}
+.obs-box{position:fixed;z-index:1000;top:50%;left:50%;transform:translate(-50%,-50%);width:min(420px,88vw);max-height:70vh;overflow:auto;padding:12px;border:1px solid rgba(128,128,128,.35);border-radius:10px;background:Canvas;color:CanvasText;box-shadow:0 8px 24px rgba(0,0,0,.25);white-space:pre-wrap;font-size:13px;line-height:1.4}
 </style>"""
 
 
