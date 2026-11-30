@@ -544,6 +544,13 @@ TABELA_CSS = """<style>
 .rel .s{font-size:12px;opacity:.65;margin-top:2px}
 .abc{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;font-weight:700;font-size:12px}
 .abc.A{background:#0F6A5C;color:#fff}.abc.B{background:#5E9C8F;color:#fff}.abc.C{background:#D3E3DE;color:#17262E}
+.pag-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:12px}
+.pag-links,.pag-tam{display:inline-flex;gap:4px;align-items:center}
+.pag{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border:1px solid rgba(128,128,128,.4);border-radius:6px;color:inherit;text-decoration:none;box-sizing:border-box;line-height:1}
+.pag:hover{background:rgba(128,128,128,.15)}
+.pag.on{background:#D9534F;border-color:#D9534F;color:#fff}
+.pag.off{opacity:.35;cursor:default}
+.pag-info{opacity:.75}
 .st-key-paginacao [data-testid="stHorizontalBlock"]{gap:4px;align-items:center}
 .st-key-paginacao [data-testid="stColumn"] [data-testid="stHorizontalBlock"]{justify-content:flex-end}
 .st-key-paginacao [data-testid="stColumn"]{flex:0 0 auto;width:auto;min-width:0}
@@ -633,6 +640,29 @@ def tabela_relatorio(linhas: pd.DataFrame) -> str:
         corpo.append("<tr>" + "".join(cels) + "</tr>")
     return (f'<div class="rel-wrap"><table class="rel"><thead><tr>{cab}</tr></thead>'
             f'<tbody>{"".join(corpo)}</tbody></table></div>')
+
+
+def barra_paginacao(pag: int, paginas: int, tam: int, total: int) -> str:
+    """Paginação em HTML: cada botão é um link com ?pag=N&tam=T (não depende da versão do Streamlit)."""
+    def link(n, texto, ativo=False, desativado=False):
+        if desativado:
+            return f'<span class="pg off">{texto}</span>'
+        cls = "pg on" if ativo else "pg"
+        return f'<a class="{cls}" href="?pag={n}&tam={tam}" target="_self">{texto}</a>'
+    janela = max(1, min(pag - 4, paginas - 9))
+    numeros = range(janela, min(paginas, janela + 9) + 1)
+    partes = [link(1, "⏮", desativado=pag == 1), link(max(1, pag - 1), "◀", desativado=pag == 1)]
+    partes += [link(n, str(n), ativo=n == pag) for n in numeros]
+    partes += [link(min(paginas, pag + 1), "▶", desativado=pag == paginas),
+               link(paginas, "⏭", desativado=pag == paginas)]
+    tamanhos = "".join(
+        f'<a class="pg{" on" if t == tam else ""}" href="?pag=1&tam={t}" target="_self">{t}</a>' for t in (20, 40, 60))
+    return (
+        '<div class="pag-bar">'
+        f'<span class="pag-info">Página {pag} de {paginas} · {total} fornecedor(es)</span>'
+        f'<span class="pag-links">{"".join(partes)}</span>'
+        f'<span class="pag-tam">{tamanhos}</span>'
+        '</div>')
 
 
 def painel():
@@ -807,35 +837,17 @@ def painel():
     bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
                        width="stretch")
     st.markdown(TABELA_CSS, unsafe_allow_html=True)
-    tam = int(st.session_state.get("tam_pagina", 20))
+    qp = st.query_params
+    tam = int(qp.get("tam", 20)) if str(qp.get("tam", "20")) in ("20", "40", "60") else 20
     paginas = max(1, -(-len(vis) // tam))
-    pag = min(max(1, int(st.session_state.get("pagina", 1))), paginas)
+    try:
+        pag = min(max(1, int(qp.get("pag", 1))), paginas)
+    except (TypeError, ValueError):
+        pag = 1
     ini = (pag - 1) * tam
+    st.markdown(TABELA_CSS, unsafe_allow_html=True)
     st.markdown(tabela_relatorio(vis.iloc[ini:ini + tam]), unsafe_allow_html=True)
-    janela_ini = max(1, min(pag - 4, paginas - 9))
-    numeros = list(range(janela_ini, min(paginas, janela_ini + 9) + 1))
-    def ir(n):
-        st.session_state["pagina"] = n
-    with st.container(key="paginacao"):
-        esquerda, direita = st.columns([3, 2])
-        esquerda.caption(f"Página {pag} de {paginas} · {len(vis)} fornecedor(es)")
-        with direita:
-            colunas = st.columns([1] * (len(numeros) + 5) + [2])
-            colunas[0].button("⏮", key="pg_primeira", on_click=ir, args=(1,), disabled=pag == 1)
-            colunas[1].button("◀", key="pg_anterior", on_click=ir, args=(max(1, pag - 1),), disabled=pag == 1)
-            for i, n in enumerate(numeros):
-                colunas[2 + i].button(str(n), key=f"pg_{n}", on_click=ir, args=(n,),
-                                      type="primary" if n == pag else "secondary")
-            depois = 2 + len(numeros)
-            colunas[depois].button("▶", key="pg_proxima", on_click=ir, args=(min(paginas, pag + 1),), disabled=pag == paginas)
-            colunas[depois + 1].button("⏭", key="pg_ultima", on_click=ir, args=(paginas,), disabled=pag == paginas)
-            def trocar_tamanho(n):
-                st.session_state["tam_pagina"] = n
-                st.session_state["pagina"] = 1
-            with colunas[depois + 2]:
-                for n, c in zip([20, 40, 60], st.columns(3)):
-                    c.button(str(n), key=f"tam_{n}", on_click=trocar_tamanho, args=(n,),
-                             type="primary" if n == tam else "secondary")
+    st.markdown(barra_paginacao(pag, paginas, tam, len(vis)), unsafe_allow_html=True)
 
 
 if LOGIN_ATIVO and "usuario" not in st.session_state:
