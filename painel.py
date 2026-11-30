@@ -550,6 +550,10 @@ TABELA_CSS = """<style>
 .st-key-paginacao [data-testid="stSelectbox"]{min-width:72px!important;width:72px!important}
 .st-key-paginacao [data-baseweb="select"]{width:72px!important}
 .st-key-paginacao [data-baseweb="select"] > div > div{padding-left:6px!important;padding-right:0!important;overflow:visible!important}
+.st-key-paginacao [data-testid="stSelectbox"] > div{height:26px!important;min-height:26px!important;margin:0!important;padding:0!important}
+.st-key-paginacao [data-baseweb="select"]{height:26px!important;min-height:26px!important}
+.st-key-paginacao [data-baseweb="select"] span,.st-key-paginacao [data-baseweb="select"] div[aria-selected]{font-size:12px!important;line-height:26px!important}
+.st-key-paginacao button{font-size:12px!important}
 .st-key-paginacao [data-testid="stSelectbox"] label{display:none}
 .st-key-paginacao [data-baseweb="select"]{min-height:0}
 .st-key-paginacao [data-baseweb="select"] > div{min-height:24px!important;height:24px!important;padding-top:0!important;padding-bottom:0!important;font-size:12px}
