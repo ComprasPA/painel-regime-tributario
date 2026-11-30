@@ -870,16 +870,29 @@ def painel():
     formulario_manual(df)
 
     st.write("")
-    qp = st.query_params
-    ano_sel, sem_per, tri_sel = str(qp.get("y", "")), str(qp.get("s", "")), str(qp.get("t", ""))
-    u12 = str(qp.get("u12", "")) == "1"
-    contrato_sel = str(qp.get("ct", "todos"))
-    busca = str(qp.get("q", "")).strip()
-    regime_sel = str(qp.get("reg", "Todos"))
-    uf_sel = str(qp.get("uf", "Todas"))
-    abc_qtd_sel = str(qp.get("abcq", "Todas"))
-    abc_valor_sel = str(qp.get("abcv", "Todas"))
-    sem_sel = str(qp.get("sem", "todos")).lower()
+    uf_map = uf_cadastro(horario_vigente(agora).isoformat())
+    ufs_opcoes = sorted(v for v in uf_map.dropna().unique() if v)
+    p1, p2 = st.columns([3, 2])
+    periodo = p1.radio("Período", ["Tudo", "2024", "2025", "2026", "Últimos 12 meses"], horizontal=True, key="per")
+    contrato_lbl = p2.radio("Fornecedores", ["Todos", "Sem contrato", "Com contrato vigente"], horizontal=True, key="ctr")
+    s1, s2, s3 = st.columns([2, 3, 1.5])
+    semestre_lbl = s1.radio("Semestre", ["—", "1º", "2º"], horizontal=True, key="sem_per")
+    trimestre_lbl = s2.radio("Trimestre", ["—", "T1", "T2", "T3", "T4"], horizontal=True, key="tri_per")
+    ano_sr = s3.selectbox("Ano (semestre e trimestre)", ["2024", "2025", "2026"], index=2, key="ano_sr")
+    f1, f2, f3, f4, f5, f6 = st.columns([3, 2, 2, 1.5, 1.5, 1.5])
+    busca = f1.text_input("Buscar fornecedor, código ou CNPJ", key="busca")
+    regime_sel = f2.selectbox("Regime informado", ["Todos"] + REGIMES + ["Sem resposta"], key="reg")
+    uf_sel = f3.selectbox("UF", ["Todas"] + ufs_opcoes, key="uf")
+    abc_qtd_sel = f4.selectbox("ABC qtd.", ["Todas", "A", "B", "C"], key="abcq")
+    abc_valor_sel = f5.selectbox("ABC valor", ["Todas", "A", "B", "C"], key="abcv")
+    sem_rotulo = f6.selectbox("Semáforo", ["Todos", "🟢 Verde", "🟡 Amarelo", "🔴 Vermelho"], key="sem")
+    sem_sel = {"Todos": "todos", "🟢 Verde": "verde", "🟡 Amarelo": "amarelo", "🔴 Vermelho": "vermelho"}[sem_rotulo]
+    contrato_sel = {"Todos": "todos", "Sem contrato": "sem", "Com contrato vigente": "com"}[contrato_lbl]
+    sem_per = {"—": "", "1º": "1", "2º": "2"}[semestre_lbl]
+    tri_sel = {"—": "", "T1": "1", "T2": "2", "T3": "3", "T4": "4"}[trimestre_lbl]
+    u12 = periodo == "Últimos 12 meses"
+    ano_sel = ano_sr if (sem_per or tri_sel) else ("" if periodo in ("Tudo", "Últimos 12 meses") else periodo)
+    busca = busca.strip()
 
     tab = df.copy()
     # uma tabela só: inclui os CNPJs da situação fiscal que não estão no levantamento (sem envio)
@@ -969,37 +982,56 @@ def painel():
         a1, m1 = divmod(int(cm["YM"].min()), 100) if not cm.empty else (2024, 1)
         a2, m2 = divmod(ultimo_ym, 100) if ultimo_ym else (2026, 12)
     periodo_txt = f"De 01/{m1:02d}/{a1} até {calendar.monthrange(a2, m2)[1]:02d}/{m2:02d}/{a2}"
-    st.markdown(barra_filtros(qp, ["Todos"] + REGIMES + ["Sem resposta"], ufs_opcoes, len(vis),
-                              float(vis["Valor no período"].sum()), periodo_txt), unsafe_allow_html=True)
+    st.caption(f"{periodo_txt} · {len(vis)} fornecedores · R$ {_brl(float(vis['Valor no período'].sum()))} no filtro")
     cab, bt = st.columns([4, 1])
     cab.caption(f"{len(vis)} fornecedor(es) na lista · classe ABC pela quantidade de notas e pelo valor comprado")
     bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
                        width="stretch")
     st.markdown(TABELA_CSS, unsafe_allow_html=True)
-    qp = st.query_params
-    tam = int(qp.get("tam", 20)) if str(qp.get("tam", "20")) in ("20", "40", "60") else 20
-    paginas = max(1, -(-len(vis) // tam))
-    try:
-        pag = min(max(1, int(qp.get("pag", 1))), paginas)
-    except (TypeError, ValueError):
-        pag = 1
-    ini = (pag - 1) * tam
-    st.markdown(TABELA_CSS, unsafe_allow_html=True)
-    st.markdown(tabela_relatorio(vis.iloc[ini:ini + tam]), unsafe_allow_html=True)
-    extra = {k: qp[k] for k in qp.keys() if k not in ("pag", "tam")}
-    st.markdown(barra_paginacao(pag, paginas, tam, len(vis), extra), unsafe_allow_html=True)
+    @st.fragment
+    def tabela_levantamento():
+        qp = st.query_params
+        tam = int(st.session_state.get("tam", 20))
+        paginas = max(1, -(-len(vis) // tam))
+        pag = min(max(1, int(st.session_state.get("pag", 1))), paginas)
+        ini = (pag - 1) * tam
+        st.markdown(TABELA_CSS, unsafe_allow_html=True)
+        st.markdown(tabela_relatorio(vis.iloc[ini:ini + tam]), unsafe_allow_html=True)
+        def ir_pag(n):
+            st.session_state["pag"] = n
+
+        def ir_tam(n):
+            st.session_state["tam"] = n
+            st.session_state["pag"] = 1
+        janela = max(1, min(pag - 4, paginas - 9))
+        numeros = list(range(janela, min(paginas, janela + 9) + 1))
+        colunas = st.columns([1] * (len(numeros) + 4) + [1, 1, 1])
+        colunas[0].button("⏮", key="pg_p", on_click=ir_pag, args=(1,), disabled=pag == 1)
+        colunas[1].button("◀", key="pg_a", on_click=ir_pag, args=(max(1, pag - 1),), disabled=pag == 1)
+        for i, n in enumerate(numeros):
+            colunas[2 + i].button(str(n), key=f"pg_{n}", on_click=ir_pag, args=(n,),
+                                  type="primary" if n == pag else "secondary")
+        d = 2 + len(numeros)
+        colunas[d].button("▶", key="pg_n", on_click=ir_pag, args=(min(paginas, pag + 1),), disabled=pag == paginas)
+        colunas[d + 1].button("⏭", key="pg_u", on_click=ir_pag, args=(paginas,), disabled=pag == paginas)
+        for j, t in enumerate((20, 40, 60)):
+            colunas[d + 2 + j].button(str(t), key=f"tam_{t}", on_click=ir_tam, args=(t,),
+                                      type="primary" if t == tam else "secondary")
+        st.caption(f"Página {pag} de {paginas}")
 
 
-if LOGIN_ATIVO and "usuario" not in st.session_state:
-    tela_login()
-    st.markdown('<div class="signature-fixed">Created by SS.</div>', unsafe_allow_html=True)
-    st.stop()
-if LOGIN_ATIVO:
-  with st.sidebar:
-    st.caption(f"Acesso: {st.session_state['usuario']}")
-    if st.button("Sair"):
-        st.session_state.pop("usuario", None)
-        st.rerun()
+    if LOGIN_ATIVO and "usuario" not in st.session_state:
+        tela_login()
+        st.markdown('<div class="signature-fixed">Created by SS.</div>', unsafe_allow_html=True)
+        st.stop()
+    if LOGIN_ATIVO:
+      with st.sidebar:
+        st.caption(f"Acesso: {st.session_state['usuario']}")
+        if st.button("Sair"):
+            st.session_state.pop("usuario", None)
+            st.rerun()
+    tabela_levantamento()
+
 painel()
 st.markdown('<div class="signature-fixed">Created by SS.</div>', unsafe_allow_html=True)
 st.markdown('<style>@media (min-width: 641px) {.assinatura-mobile {display:none;}}</style><p class="assinatura-mobile" style="font-size:11px;font-weight:700;color:#7a8a8a;margin-top:24px">Created by SS.</p>', unsafe_allow_html=True)
