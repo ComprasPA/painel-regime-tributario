@@ -1006,7 +1006,11 @@ def painel():
         pag = min(max(1, int(st.session_state.get("pag", 1))), paginas)
         ini = (pag - 1) * tam
         st.markdown(TABELA_CSS, unsafe_allow_html=True)
-        st.markdown(tabela_relatorio(vis.iloc[ini:ini + tam]), unsafe_allow_html=True)
+        st.dataframe(vis.iloc[ini:ini + tam], hide_index=True, width="stretch", height=560, column_config={
+            "Valor no período": st.column_config.NumberColumn("Valor no período", format="R$ %.2f"),
+            "Ticket": st.column_config.NumberColumn("Média por compra", format="R$ %.2f"),
+            "Compras (qtd)": st.column_config.NumberColumn("Qtd. de compras", format="%d"),
+        })
         def ir_pag(n):
             st.session_state["pag"] = n
 
