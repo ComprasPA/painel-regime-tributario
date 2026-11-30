@@ -849,7 +849,7 @@ def painel():
 
     st.write("")
     e, d = st.columns(2)
-    with e.container(border=True, height=265):
+    with e.container(border=True, height=195):
         st.markdown("**Regime informado pelos fornecedores**")
         inf = base["REGIME_INFORMADO"].value_counts()
         maior = max([int(inf.get(r, 0)) for r in REGIMES] + [1])
@@ -858,7 +858,7 @@ def painel():
         st.markdown(f'<div class="reg">{linhas}</div>', unsafe_allow_html=True)
         div = int(base.apply(lambda r: diverge(r["REGIME_INFORMADO"], r["REGIME_SUGERIDO_API"]), axis=1).sum())
         st.caption(f"Divergências entre o informado e a consulta de CNPJ: {div}")
-    with d.container(border=True, height=265):
+    with d.container(border=True, height=195):
         st.markdown("**Últimas atualizações do agente**")
         mov = base[base["STATUS"].isin(ENVIADOS | {"erro"})].sort_values("ATUALIZADO_EM", ascending=False).head(8)
         if mov.empty:
@@ -1020,22 +1020,34 @@ def painel():
         numeros = list(range(janela, min(paginas, janela + 9) + 1))
         esq, meio, dir_ = st.columns([2, 5, 2])
         esq.caption(f"Página {pag} de {paginas}")
+
+        def pagina_mudou():
+            escolha = st.session_state.get("pg_pills")
+            if escolha is None:
+                st.session_state["pg_pills"] = str(pag)
+                return
+            alvo = {"⏮": 1, "◀": pag - 1, "▶": pag + 1, "⏭": paginas}.get(escolha, escolha)
+            nova = max(1, min(paginas, int(alvo)))
+            st.session_state["pag"] = nova
+            st.session_state["pg_pills"] = str(nova)
+
+        def tam_mudou():
+            escolha = st.session_state.get("tam_pills")
+            if escolha is None:
+                st.session_state["tam_pills"] = str(tam)
+                return
+            st.session_state["tam"] = int(escolha)
+            st.session_state["pag"] = 1
+            st.session_state["pg_pills"] = "1"
+        janela = max(1, min(pag - 4, paginas - 9))
+        numeros = [str(n) for n in range(janela, min(paginas, janela + 9) + 1)]
+        opcoes_pg = ["⏮", "◀"] + numeros + ["▶", "⏭"]
         with meio:
-            colunas = st.columns([1] * (len(numeros) + 4))
-            colunas[0].button("⏮", key="pg_p", on_click=ir_pag, args=(1,), disabled=pag == 1)
-            colunas[1].button("◀", key="pg_a", on_click=ir_pag, args=(max(1, pag - 1),), disabled=pag == 1)
-            for i, n in enumerate(numeros):
-                colunas[2 + i].button(str(n), key=f"pg_{n}", on_click=ir_pag, args=(n,),
-                                      type="primary" if n == pag else "secondary")
-            fim_pg = 2 + len(numeros)
-            colunas[fim_pg].button("▶", key="pg_n", on_click=ir_pag, args=(min(paginas, pag + 1),),
-                                   disabled=pag == paginas)
-            colunas[fim_pg + 1].button("⏭", key="pg_u", on_click=ir_pag, args=(paginas,), disabled=pag == paginas)
+            st.pills("Página", opcoes_pg, default=str(pag), key="pg_pills", on_change=pagina_mudou,
+                     label_visibility="collapsed")
         with dir_:
-            tcols = st.columns(3)
-            for j, t in enumerate((20, 40, 60)):
-                tcols[j].button(str(t), key=f"tam_{t}", on_click=ir_tam, args=(t,),
-                                type="primary" if t == tam else "secondary")
+            st.pills("Linhas", ["20", "40", "60"], default=str(tam), key="tam_pills", on_change=tam_mudou,
+                     label_visibility="collapsed")
 
 
     if LOGIN_ATIVO and "usuario" not in st.session_state:
