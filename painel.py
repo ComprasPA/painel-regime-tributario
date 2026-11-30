@@ -515,14 +515,28 @@ def meses_do_recorte(tipo: str, recorte: str):
     return {(int(aa), int(mm))}
 
 
+@st.cache_data(max_entries=3, show_spinner=False)
+def telefones_cadastro(horario: str) -> pd.Series:
+    """Telefone fixo por CNPJ (aba CadastroFornecedores)."""
+    try:
+        from regime.planilha import planilha
+        v = planilha().worksheet("CadastroFornecedores").get_all_values()
+        df = pd.DataFrame(v[1:], columns=v[0])
+        df["CNPJ"] = df["CNPJ"].astype(str).str.replace(r"\D", "", regex=True).str.zfill(14)
+        return df.drop_duplicates("CNPJ").set_index("CNPJ")["TELEFONE_FIXO"]
+    except Exception:
+        return pd.Series(dtype=str)
+
+
 def formato_mes(ym) -> str:
     return "" if pd.isna(ym) else f"{int(ym) % 100:02d}/{int(ym) // 100}"
 
 
 TABELA_CSS = """<style>
-.rel-wrap{overflow-x:auto;border:1px solid rgba(128,128,128,.25);border-radius:10px}
+.rel-wrap{overflow:auto;max-height:640px;border:1px solid rgba(128,128,128,.25);border-radius:10px}
 .rel{width:100%;border-collapse:collapse;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums}
-.rel th{position:sticky;top:0;text-align:left;font-size:12px;font-weight:600;padding:10px 12px;white-space:nowrap;background:rgba(128,128,128,.12);opacity:.9}
+.rel th{position:sticky;top:0;z-index:1;text-align:left;font-size:12px;font-weight:600;padding:10px 12px;white-space:nowrap;background:rgba(128,128,128,.12)}
+.rel th,.rel td{border-left:0;border-right:0}
 .rel td{padding:12px;border-top:1px solid rgba(128,128,128,.2);vertical-align:top}
 .rel tr:hover td{background:rgba(128,128,128,.07)}
 .rel .n{text-align:right;white-space:nowrap}
@@ -542,8 +556,8 @@ def _brl(x) -> str:
 
 def tabela_relatorio(linhas: pd.DataFrame) -> str:
     import html as h
-    cab = ["Fornecedor", "Compras", "Valor no período", "ABC", "Período", "Contrato", "Regime informado",
-           "Status", "Semáforo"]
+    cab = ["Fornecedor", "Código", "Telefone", "E-mail", "Compras", "Valor no período", "ABC", "Período",
+           "Regime informado", "Status", "Semáforo"]
     corpo = []
     for _, r in linhas.iterrows():
         qtd = int(float(r.get("Compras (qtd)") or 0))
@@ -555,14 +569,17 @@ def tabela_relatorio(linhas: pd.DataFrame) -> str:
         periodo = (h.escape(str(r.get("Primeira compra") or "")) + '<div class="s">a '
                    + h.escape(str(r.get("Última compra") or "")) + "</div>") if r.get("Primeira compra") else ""
         nome = h.escape(str(r.get("FORNECEDOR") or r.get("CNPJ") or ""))
+        email = r.get("E-mails") or r.get("EMAILS") or ""
         corpo.append(
             "<tr>"
             f'<td><b>{nome}</b><div class="s">{h.escape(str(r.get("CNPJ") or ""))}</div></td>'
+            f'<td class="nw">{h.escape(str(r.get("Código") or ""))}</td>'
+            f'<td class="nw">{h.escape(str(r.get("Telefone") or ""))}</td>'
+            f'<td>{h.escape(str(email))}</td>'
             f'<td class="n"><b>{qtd}</b><div class="s">{"compra" if qtd == 1 else "compras"}</div></td>'
             f'<td class="n nw"><b>R$ {_brl(valor)}</b><div class="s">ticket R$ {_brl(ticket)}</div></td>'
             f'<td class="nw">{pills}</td>'
             f'<td class="nw">{periodo}</td>'
-            f'<td class="nw">{h.escape(str(r.get("Contrato") or ""))}</td>'
             f'<td class="nw">{h.escape(str(r.get("REGIME_INFORMADO") or ""))}</td>'
             f'<td class="nw">{h.escape(str(r.get("Status") or ""))}</td>'
             f'<td class="nw">{h.escape(str(r.get("Semáforo fiscal") or ""))}</td>'
@@ -679,6 +696,8 @@ def painel():
     abc = abc_fornecedores(horario_vigente(agora).isoformat()).set_index("CNPJ")
     tab["ABC qtd."] = tab["ID"].map(abc["ABC_QTD"]).fillna("")
     tab["ABC valor"] = tab["ID"].map(abc["ABC_VALOR"]).fillna("")
+    tab["Código"] = tab["ID"].map(abc["CODIGOS"]).fillna("")
+    tab["Telefone"] = tab["ID"].map(telefones_cadastro(horario_vigente(agora).isoformat())).fillna("")
     tab["Semáforo fiscal"] = tab["ID"].map(semaforo_fiscal(horario_vigente(agora).isoformat())).map(lambda s: EMOJI_SEMAFORO.get(s, "")).fillna("")
     sf = situacao_fiscal(horario_vigente(agora).isoformat())
     if sf.empty:
@@ -727,7 +746,7 @@ def painel():
 
     tab["Origem do regime"] = tab["ORIGEM_REGIME"].where(tab["ORIGEM_REGIME"] != "",
                                                           tab["REGIME_INFORMADO"].map(lambda x: "e-mail" if x else ""))
-    vis = tab[["FORNECEDOR", "CNPJ", "Status", "REGIME_INFORMADO", "Origem do regime", "REGIME_SUGERIDO_API", "Divergência", "ABC qtd.", "ABC valor", "Semáforo fiscal", "Situação", "CND", "Protestos", "SUFRAMA", "Contrato", "Compras (qtd)", "Valor no período", "Ticket", "Primeira compra", "Última compra",
+    vis = tab[["FORNECEDOR", "CNPJ", "Status", "REGIME_INFORMADO", "Origem do regime", "REGIME_SUGERIDO_API", "Divergência", "ABC qtd.", "ABC valor", "Semáforo fiscal", "Situação", "CND", "Protestos", "SUFRAMA", "Contrato", "Compras (qtd)", "Valor no período", "Ticket", "Primeira compra", "Última compra", "Código", "Telefone",
                "DOCUMENTO_RECEBIDO", "DATA_ENVIO", "QTD_LEMBRETES", "DATA_RESPOSTA", "EMAILS", "OBSERVACOES"]].rename(columns={
         "FORNECEDOR": "Fornecedor", "REGIME_INFORMADO": "Regime informado", "REGIME_SUGERIDO_API": "Sugerido (API)",
         "DOCUMENTO_RECEBIDO": "Documento", "DATA_ENVIO": "Enviado em", "QTD_LEMBRETES": "Lembretes",
