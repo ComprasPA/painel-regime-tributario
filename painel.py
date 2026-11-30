@@ -544,6 +544,11 @@ TABELA_CSS = """<style>
 .rel .s{font-size:12px;opacity:.65;margin-top:2px}
 .abc{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;font-weight:700;font-size:12px}
 .abc.A{background:#0F6A5C;color:#fff}.abc.B{background:#5E9C8F;color:#fff}.abc.C{background:#D3E3DE;color:#17262E}
+.st-key-paginacao [data-testid="stHorizontalBlock"]{gap:4px;align-items:center}
+.st-key-paginacao [data-testid="stColumn"]{flex:0 0 auto;width:auto;min-width:0}
+.st-key-paginacao button{min-height:26px;height:26px;padding:0 6px;font-size:12px;line-height:1}
+.st-key-paginacao [data-testid="stSelectbox"]{min-width:76px}
+.st-key-paginacao p{font-size:12px;margin:0}
 .obs{position:relative;display:inline-block}
 .obs summary{cursor:pointer;text-decoration:underline;list-style:none;white-space:nowrap}
 .obs summary::-webkit-details-marker{display:none}
@@ -795,22 +800,26 @@ def painel():
     pag = min(max(1, int(st.session_state.get("pagina", 1))), paginas)
     ini = (pag - 1) * tam
     st.markdown(tabela_relatorio(vis.iloc[ini:ini + tam]), unsafe_allow_html=True)
-    st.caption(f"Página {pag} de {paginas} · {len(vis)} fornecedor(es)")
     janela_ini = max(1, min(pag - 4, paginas - 9))
     numeros = list(range(janela_ini, min(paginas, janela_ini + 9) + 1))
-    colunas = st.columns([0.6, 0.6] + [0.6] * len(numeros) + [0.6, 0.6, 1.2])
     def ir(n):
         st.session_state["pagina"] = n
-    colunas[0].button("⏮", key="pg_primeira", on_click=ir, args=(1,), disabled=pag == 1)
-    colunas[1].button("◀", key="pg_anterior", on_click=ir, args=(max(1, pag - 1),), disabled=pag == 1)
-    for i, n in enumerate(numeros):
-        colunas[2 + i].button(str(n), key=f"pg_{n}", on_click=ir, args=(n,),
-                              type="primary" if n == pag else "secondary")
-    depois = 2 + len(numeros)
-    colunas[depois].button("▶", key="pg_proxima", on_click=ir, args=(min(paginas, pag + 1),), disabled=pag == paginas)
-    colunas[depois + 1].button("⏭", key="pg_ultima", on_click=ir, args=(paginas,), disabled=pag == paginas)
-    colunas[depois + 2].selectbox("Linhas", [20, 50, 100], index=[20, 50, 100].index(tam) if tam in (20, 50, 100) else 0,
-                                  key="tam_pagina", on_change=lambda: st.session_state.update(pagina=1))
+    with st.container(key="paginacao"):
+        esquerda, direita = st.columns([3, 2])
+        esquerda.caption(f"Página {pag} de {paginas} · {len(vis)} fornecedor(es)")
+        with direita:
+            colunas = st.columns([1] * (len(numeros) + 5) + [2])
+            colunas[0].button("⏮", key="pg_primeira", on_click=ir, args=(1,), disabled=pag == 1)
+            colunas[1].button("◀", key="pg_anterior", on_click=ir, args=(max(1, pag - 1),), disabled=pag == 1)
+            for i, n in enumerate(numeros):
+                colunas[2 + i].button(str(n), key=f"pg_{n}", on_click=ir, args=(n,),
+                                      type="primary" if n == pag else "secondary")
+            depois = 2 + len(numeros)
+            colunas[depois].button("▶", key="pg_proxima", on_click=ir, args=(min(paginas, pag + 1),), disabled=pag == paginas)
+            colunas[depois + 1].button("⏭", key="pg_ultima", on_click=ir, args=(paginas,), disabled=pag == paginas)
+            colunas[depois + 2].selectbox("Linhas", [20, 50, 100], index=[20, 50, 100].index(tam) if tam in (20, 50, 100) else 0,
+                                          key="tam_pagina", on_change=lambda: st.session_state.update(pagina=1),
+                                          label_visibility="collapsed")
 
 
 if LOGIN_ATIVO and "usuario" not in st.session_state:
