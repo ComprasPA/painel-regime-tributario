@@ -990,15 +990,15 @@ def painel():
             for chave, valor in valores.items():
                 st.session_state[chave] = valor
             st.session_state["pag"] = 1
-        cab, reg, lim, att, bt = st.columns([2.6, 1.3, 1, 1, 1])
-        if att.button("Atualizar agora", key="atualizar"):
+        cab, reg, lim, att, bt = st.columns([6, 1.1, 1.1, 1.1, 1.1])
+        if att.button("Atualizar agora", key="atualizar", width="stretch"):
             carregar.clear()
             st.rerun()
-        if reg.button("Registrar regime", key="abrir_registro"):
+        if reg.button("Registrar regime", key="abrir_registro", width="stretch"):
             dialogo_manual(df)
-        lim.button("Limpar filtros", key="limpar", on_click=limpar_filtros)
+        lim.button("Limpar filtros", key="limpar", on_click=limpar_filtros, width="stretch")
         cab.caption(f"{len(vis)} fornecedor(es) na lista · classe ABC pela quantidade de notas e pelo valor comprado")
-        bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx")
+        bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx", width="stretch")
         st.markdown(TABELA_CSS, unsafe_allow_html=True)
         qp = st.query_params
         tam = int(st.session_state.get("tam", 20))
