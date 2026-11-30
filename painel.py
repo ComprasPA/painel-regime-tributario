@@ -82,10 +82,10 @@ st.markdown("""
 <style>
 #MainMenu, footer, [data-testid='stToolbar'] {visibility: hidden;}
 .block-container {padding-top: 3rem;}
-.kpi {background: var(--secondary-background-color); border-radius: 8px; padding: 10px 14px;}
-.kpi .r {font-size: 13px; opacity: .75; margin: 0;}
-.kpi .v {font-size: 28px; font-weight: 600; margin: 0; line-height: 1.2;}
-.kpi .s {font-size: 12px; opacity: .65; margin: 0;}
+.kpi {background: var(--secondary-background-color); border: 1px solid rgba(128,128,128,.18); border-radius: 14px; padding: 14px 18px; box-shadow: 0 1px 2px rgba(0,0,0,.15), 0 8px 20px rgba(0,0,0,.10); height: 100%;}
+.kpi .r {font-family: "Public Sans", Inter, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .7; margin: 0;}
+.kpi .v {font-family: "Sora", Inter, sans-serif; font-size: 28px; font-weight: 700; margin: 6px 0 2px; line-height: 1.15; font-variant-numeric: tabular-nums;}
+.kpi .s {font-family: Inter, sans-serif; font-size: 12px; opacity: .65; margin: 0;}
 .barra {display: flex; height: 24px; border-radius: 4px; overflow: hidden; gap: 2px; flex: 1; min-width: 0;}
 .barra-linha {display: flex; align-items: center; gap: 14px; margin: 4px 0 6px;}
 .pct {text-align: right; line-height: 1.1; white-space: nowrap;}
@@ -101,7 +101,8 @@ st.markdown("""
 .aovivo i {display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #0ca30c; margin-right: 6px;}
 @import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;700&family=Sora:wght@700&display=swap');
 :root {--pa-laranja-deep: #CE6E10; --pa-slate: #5B6459;}
-.cabecalho {display: flex; align-items: center; gap: 22px; margin-bottom: 4px;}
+.cabecalho {display: flex; align-items: center; gap: 22px; margin-bottom: 14px; padding: 14px 26px; position: relative; overflow: hidden; background: var(--secondary-background-color); border: 1px solid rgba(128,128,128,.18); border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.15), 0 8px 20px rgba(0,0,0,.10);}
+.cabecalho::before {content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: linear-gradient(180deg, #4FA653, #F2951D);}
 .cabecalho img {width: 150px; height: auto;}
 .brand-eyebrow {font-family: 'Public Sans', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: .12em;
   text-transform: uppercase; color: var(--pa-laranja-deep); display: block;}
