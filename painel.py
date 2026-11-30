@@ -519,6 +519,59 @@ def formato_mes(ym) -> str:
     return "" if pd.isna(ym) else f"{int(ym) % 100:02d}/{int(ym) // 100}"
 
 
+TABELA_CSS = """<style>
+.rel-wrap{overflow-x:auto;border:1px solid rgba(128,128,128,.25);border-radius:10px}
+.rel{width:100%;border-collapse:collapse;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums}
+.rel th{position:sticky;top:0;text-align:left;font-size:12px;font-weight:600;padding:10px 12px;white-space:nowrap;background:rgba(128,128,128,.12);opacity:.9}
+.rel td{padding:12px;border-top:1px solid rgba(128,128,128,.2);vertical-align:top}
+.rel tr:hover td{background:rgba(128,128,128,.07)}
+.rel .n{text-align:right;white-space:nowrap}
+.rel .nw{white-space:nowrap}
+.rel .s{font-size:12px;opacity:.65;margin-top:2px}
+.abc{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;font-weight:700;font-size:12px}
+.abc.A{background:#0F6A5C;color:#fff}.abc.B{background:#5E9C8F;color:#fff}.abc.C{background:#D3E3DE;color:#17262E}
+</style>"""
+
+
+def _brl(x) -> str:
+    try:
+        return f"{float(x):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    except (TypeError, ValueError):
+        return ""
+
+
+def tabela_relatorio(linhas: pd.DataFrame) -> str:
+    import html as h
+    cab = ["Fornecedor", "Compras", "Valor no período", "ABC", "Período", "Contrato", "Regime informado",
+           "Status", "Semáforo"]
+    corpo = []
+    for _, r in linhas.iterrows():
+        qtd = int(float(r.get("Compras (qtd)") or 0))
+        valor = float(r.get("Valor no período") or 0)
+        ticket = float(r.get("Ticket") or 0)
+        abc_q = str(r.get("ABC qtd.") or "")
+        abc_v = str(r.get("ABC valor") or "")
+        pills = "".join(f'<span class="abc {c}" title="curva {c}">{c}</span> ' for c in (abc_q, abc_v) if c)
+        periodo = (h.escape(str(r.get("Primeira compra") or "")) + '<div class="s">a '
+                   + h.escape(str(r.get("Última compra") or "")) + "</div>") if r.get("Primeira compra") else ""
+        nome = h.escape(str(r.get("FORNECEDOR") or r.get("CNPJ") or ""))
+        corpo.append(
+            "<tr>"
+            f'<td><b>{nome}</b><div class="s">{h.escape(str(r.get("CNPJ") or ""))}</div></td>'
+            f'<td class="n"><b>{qtd}</b><div class="s">{"compra" if qtd == 1 else "compras"}</div></td>'
+            f'<td class="n nw"><b>R$ {_brl(valor)}</b><div class="s">ticket R$ {_brl(ticket)}</div></td>'
+            f'<td class="nw">{pills}</td>'
+            f'<td class="nw">{periodo}</td>'
+            f'<td class="nw">{h.escape(str(r.get("Contrato") or ""))}</td>'
+            f'<td class="nw">{h.escape(str(r.get("REGIME_INFORMADO") or ""))}</td>'
+            f'<td class="nw">{h.escape(str(r.get("Status") or ""))}</td>'
+            f'<td class="nw">{h.escape(str(r.get("Semáforo fiscal") or ""))}</td>'
+            "</tr>")
+    cabecalho = "".join(f"<th>{c}</th>" for c in cab)
+    return (f'<div class="rel-wrap"><table class="rel"><thead><tr>{cabecalho}</tr></thead>'
+            f'<tbody>{"".join(corpo)}</tbody></table></div>')
+
+
 def painel():
     agora = agora_dt()
     try:
@@ -683,10 +736,13 @@ def painel():
     cab.caption(f"{len(vis)} fornecedor(es) na lista · classe ABC pela quantidade de notas e pelo valor comprado")
     bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
                        width="stretch")
-    st.dataframe(vis, hide_index=True, width="stretch", height=460, column_config={
-        "Valor no período": st.column_config.NumberColumn("Valor no período", format="R$ %.2f"),
-        "Ticket": st.column_config.NumberColumn("Ticket", format="R$ %.2f"),
-    })
+    st.markdown(TABELA_CSS, unsafe_allow_html=True)
+    por_pagina = 50
+    paginas = max(1, -(-len(vis) // por_pagina))
+    pagina = st.number_input("Página", min_value=1, max_value=paginas, value=1, step=1, key="pag_relatorio")
+    ini = (int(pagina) - 1) * por_pagina
+    st.markdown(tabela_relatorio(vis.iloc[ini:ini + por_pagina]), unsafe_allow_html=True)
+    st.caption(f"Página {int(pagina)} de {paginas} · {len(vis)} fornecedor(es)")
 
 
 if LOGIN_ATIVO and "usuario" not in st.session_state:
