@@ -1018,7 +1018,7 @@ def painel():
             st.session_state["pag"] = 1
         janela = max(1, min(pag - 4, paginas - 9))
         numeros = list(range(janela, min(paginas, janela + 9) + 1))
-        esq, meio = st.columns([2, 7])
+        esq, meio, _ = st.columns([35, 30, 35])
         esq.caption(f"Página {pag} de {paginas}")
 
         def pagina_mudou():
