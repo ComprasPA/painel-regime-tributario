@@ -810,16 +810,10 @@ def painel():
     doc = int((base["DOCUMENTO_RECEBIDO"].str.lower() == "sim").sum())
     em_lembrete = n({"lembrete_1", "lembrete_2", "lembrete_3"})
 
-    topo_esq, topo_dir = st.columns([3, 1], vertical_alignment="center")
-    cabecalho(topo_esq, universo)
+    cabecalho(st, universo)
     prox = proximo_horario(agora)
     quando = f"{prox:%H:%M}" if prox.date() == agora.date() else f"{prox:%d/%m} às {prox:%H:%M}"
     lido = f"{lido_em:%H:%M}" if lido_em.date() == agora.date() else f"{lido_em:%d/%m %H:%M}"
-    topo_dir.markdown(f'<p class="aovivo" style="text-align:right;margin:0 0 6px"><i></i>Atualizado às {lido} · '
-                      f'próxima: {quando}</p>', unsafe_allow_html=True)
-    if topo_dir.button("Atualizar agora", width="stretch"):
-        carregar.clear()
-        st.rerun()
 
     c = st.columns(7)
     kpi(c[0], "Enviados", enviados, f"de {universo}")
@@ -996,7 +990,10 @@ def painel():
             for chave, valor in valores.items():
                 st.session_state[chave] = valor
             st.session_state["pag"] = 1
-        cab, reg, lim, bt = st.columns([3, 1.3, 1, 1])
+        cab, reg, lim, att, bt = st.columns([2.6, 1.3, 1, 1, 1])
+        if att.button("Atualizar agora", key="atualizar", width="stretch"):
+            carregar.clear()
+            st.rerun()
         if reg.button("Registrar regime", key="abrir_registro", width="stretch"):
             dialogo_manual(df)
         lim.button("Limpar filtros", key="limpar", on_click=limpar_filtros, width="stretch")
@@ -1051,6 +1048,8 @@ def painel():
             st.session_state.pop("usuario", None)
             st.rerun()
     tabela_levantamento()
+    st.markdown(f'<p style="text-align:right;font-size:12px;opacity:.7;margin:18px 0 0">Atualizado às {lido} · '
+                f'próxima: {quando}</p>', unsafe_allow_html=True)
 
 painel()
 st.markdown('<div class="signature-fixed">Created by SS.</div>', unsafe_allow_html=True)
