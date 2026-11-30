@@ -554,38 +554,52 @@ def _brl(x) -> str:
         return ""
 
 
+ROTULOS_TABELA = {
+    "FORNECEDOR": "Fornecedor", "CNPJ": "CPF/CNPJ", "REGIME_INFORMADO": "Regime informado",
+    "REGIME_SUGERIDO_API": "Regime (Receita)", "DOCUMENTO_RECEBIDO": "Documento", "DATA_ENVIO": "Enviado em",
+    "QTD_LEMBRETES": "Lembretes", "Origem do regime": "Origem do regime",
+    "DATA_RESPOSTA": "Respondeu em", "EMAILS": "E-mails", "OBSERVACOES": "Observações",
+}
+COLUNAS_NUMERICAS = {"Compras (qtd)", "Valor no período", "Ticket", "QTD_LEMBRETES"}
+
+
+def _txt(v) -> str:
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return ""
+    return str(v)
+
+
 def tabela_relatorio(linhas: pd.DataFrame) -> str:
     import html as h
-    cab = ["Fornecedor", "Código", "Telefone", "E-mail", "Compras", "Valor no período", "ABC", "Período",
-           "Regime informado", "Status", "Semáforo"]
+    colunas = list(linhas.columns)
+    cab = "".join(f"<th>{h.escape(ROTULOS_TABELA.get(c, c))}</th>" for c in colunas)
     corpo = []
     for _, r in linhas.iterrows():
-        qtd = int(float(r.get("Compras (qtd)") or 0))
-        valor = float(r.get("Valor no período") or 0)
-        ticket = float(r.get("Ticket") or 0)
-        abc_q = str(r.get("ABC qtd.") or "")
-        abc_v = str(r.get("ABC valor") or "")
-        pills = "".join(f'<span class="abc {c}" title="curva {c}">{c}</span> ' for c in (abc_q, abc_v) if c)
-        periodo = (h.escape(str(r.get("Primeira compra") or "")) + '<div class="s">a '
-                   + h.escape(str(r.get("Última compra") or "")) + "</div>") if r.get("Primeira compra") else ""
-        nome = h.escape(str(r.get("FORNECEDOR") or r.get("CNPJ") or ""))
-        email = r.get("E-mails") or r.get("EMAILS") or ""
-        corpo.append(
-            "<tr>"
-            f'<td><b>{nome}</b><div class="s">{h.escape(str(r.get("CNPJ") or ""))}</div></td>'
-            f'<td class="nw">{h.escape(str(r.get("Código") or ""))}</td>'
-            f'<td class="nw">{h.escape(str(r.get("Telefone") or ""))}</td>'
-            f'<td>{h.escape(str(email))}</td>'
-            f'<td class="n"><b>{qtd}</b><div class="s">{"compra" if qtd == 1 else "compras"}</div></td>'
-            f'<td class="n nw"><b>R$ {_brl(valor)}</b><div class="s">ticket R$ {_brl(ticket)}</div></td>'
-            f'<td class="nw">{pills}</td>'
-            f'<td class="nw">{periodo}</td>'
-            f'<td class="nw">{h.escape(str(r.get("REGIME_INFORMADO") or ""))}</td>'
-            f'<td class="nw">{h.escape(str(r.get("Status") or ""))}</td>'
-            f'<td class="nw">{h.escape(str(r.get("Semáforo fiscal") or ""))}</td>'
-            "</tr>")
-    cabecalho = "".join(f"<th>{c}</th>" for c in cab)
-    return (f'<div class="rel-wrap"><table class="rel"><thead><tr>{cabecalho}</tr></thead>'
+        cels = []
+        for c in colunas:
+            v = r[c]
+            t = _txt(v)
+            if c == "FORNECEDOR":
+                cel, classe = f"<b>{h.escape(t)}</b>", "nw"
+            elif c in ("ABC qtd.", "ABC valor"):
+                cel, classe = (f'<span class="abc {h.escape(t)}">{h.escape(t)}</span>' if t else ""), ""
+            elif c in ("Valor no período", "Ticket"):
+                try:
+                    cel = f"R$ {_brl(float(v))}"
+                except (TypeError, ValueError):
+                    cel = ""
+                classe = "n nw"
+            elif c == "Compras (qtd)":
+                try:
+                    cel = f"<b>{int(float(v))}</b>"
+                except (TypeError, ValueError):
+                    cel = ""
+                classe = "n"
+            else:
+                cel, classe = h.escape(t), "nw"
+            cels.append(f'<td class="{classe}">{cel}</td>')
+        corpo.append("<tr>" + "".join(cels) + "</tr>")
+    return (f'<div class="rel-wrap"><table class="rel"><thead><tr>{cab}</tr></thead>'
             f'<tbody>{"".join(corpo)}</tbody></table></div>')
 
 
