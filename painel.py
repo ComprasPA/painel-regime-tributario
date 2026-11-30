@@ -547,10 +547,12 @@ TABELA_CSS = """<style>
 .st-key-paginacao [data-testid="stHorizontalBlock"]{gap:4px;align-items:center}
 .st-key-paginacao [data-testid="stColumn"]{flex:0 0 auto;width:auto;min-width:0}
 .st-key-paginacao button{min-height:26px;height:26px;padding:0 6px;font-size:12px;line-height:1}
-.st-key-paginacao [data-testid="stSelectbox"]{min-width:64px}
-.st-key-paginacao [data-baseweb="select"]>div{min-height:26px;height:26px;font-size:12px;padding:0 4px}
-.st-key-paginacao [data-baseweb="select"] input{font-size:12px}
-.st-key-paginacao [data-baseweb="select"] svg{width:12px;height:12px}
+.st-key-paginacao [data-testid="stSelectbox"]{min-width:58px;width:58px}
+.st-key-paginacao [data-testid="stSelectbox"] label{display:none}
+.st-key-paginacao [data-baseweb="select"]{min-height:0}
+.st-key-paginacao [data-baseweb="select"] > div{min-height:24px!important;height:24px!important;padding-top:0!important;padding-bottom:0!important;font-size:12px}
+.st-key-paginacao [data-baseweb="select"] div,.st-key-paginacao [data-baseweb="select"] input{font-size:12px;line-height:1.1}
+.st-key-paginacao [data-baseweb="select"] svg{width:10px;height:10px}
 .st-key-paginacao p{font-size:12px;margin:0}
 .obs{position:relative;display:inline-block}
 .obs summary{cursor:pointer;text-decoration:underline;list-style:none;white-space:nowrap}
@@ -820,13 +822,9 @@ def painel():
             depois = 2 + len(numeros)
             colunas[depois].button("▶", key="pg_proxima", on_click=ir, args=(min(paginas, pag + 1),), disabled=pag == paginas)
             colunas[depois + 1].button("⏭", key="pg_ultima", on_click=ir, args=(paginas,), disabled=pag == paginas)
-            def trocar_tamanho(n):
-                st.session_state["tam_pagina"] = n
-                st.session_state["pagina"] = 1
-            with colunas[depois + 2]:
-                for n, c in zip([20, 50, 100], st.columns(3)):
-                    c.button(str(n), key=f"tam_{n}", on_click=trocar_tamanho, args=(n,),
-                             type="primary" if n == tam else "secondary")
+            colunas[depois + 2].selectbox("Linhas", [20, 40, 60], index=[20, 40, 60].index(tam) if tam in (20, 40, 60) else 0,
+                                          key="tam_pagina", on_change=lambda: st.session_state.update(pagina=1),
+                                          label_visibility="collapsed")
 
 
 if LOGIN_ATIVO and "usuario" not in st.session_state:
