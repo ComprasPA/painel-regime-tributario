@@ -861,7 +861,7 @@ def painel():
         st.caption(f"Divergências entre o informado e a consulta de CNPJ: {div}")
     with d.container(border=True, height=195):
         st.markdown("**Últimas atualizações do agente**")
-        mov = base[base["STATUS"].isin(ENVIADOS | {"erro"})].sort_values("ATUALIZADO_EM", ascending=False).head(8)
+        mov = base[base["STATUS"].isin(ENVIADOS | {"erro"})].sort_values("ATUALIZADO_EM", ascending=False).head(5)
         if mov.empty:
             st.caption("Nenhum envio ainda. As respostas aparecem aqui assim que o agente as ler.")
         else:
