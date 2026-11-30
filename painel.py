@@ -562,7 +562,7 @@ ROTULOS_TABELA = {
     "FORNECEDOR": "Fornecedor", "CNPJ": "CPF/CNPJ", "REGIME_INFORMADO": "Regime informado",
     "REGIME_SUGERIDO_API": "Regime (Receita)", "DOCUMENTO_RECEBIDO": "Documento", "DATA_ENVIO": "Enviado em",
     "QTD_LEMBRETES": "Lembretes", "Origem do regime": "Origem do regime",
-    "DATA_RESPOSTA": "Respondeu em", "EMAILS": "E-mails", "OBSERVACOES": "Observações", "Compras (qtd)": "Qtd. de compras",
+    "DATA_RESPOSTA": "Respondeu em", "EMAILS": "E-mails", "OBSERVACOES": "Observações", "Compras (qtd)": "Qtd. de compras", "Código": "Código Protheus",
 }
 COLUNAS_NUMERICAS = {"Compras (qtd)", "Valor no período", "Ticket", "QTD_LEMBRETES"}
 
@@ -777,8 +777,8 @@ def painel():
                                                           tab["REGIME_INFORMADO"].map(lambda x: "e-mail" if x else ""))
     tab["Período"] = tab["Primeira compra"] + " a " + tab["Última compra"]
     vis = (tab[["FORNECEDOR", "Compras (qtd)", "Valor no período", "Ticket", "ABC qtd.", "ABC valor", "Período", "CNPJ",
-               "Código", "Telefone", "EMAILS", "Status", "REGIME_INFORMADO", "REGIME_SUGERIDO_API", "Origem do regime",
-               "Divergência", "Semáforo fiscal", "Situação", "CND", "Protestos", "SUFRAMA", "Contrato",
+               "REGIME_INFORMADO", "REGIME_SUGERIDO_API", "Código", "Semáforo fiscal", "Situação", "CND", "Protestos",
+               "SUFRAMA", "Contrato", "Telefone", "EMAILS", "Status", "Origem do regime", "Divergência",
                "Primeira compra", "Última compra", "DOCUMENTO_RECEBIDO", "DATA_ENVIO", "QTD_LEMBRETES",
                "DATA_RESPOSTA", "OBSERVACOES"]]
         .rename(columns={
