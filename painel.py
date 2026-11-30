@@ -562,7 +562,7 @@ ROTULOS_TABELA = {
     "FORNECEDOR": "Fornecedor", "CNPJ": "CPF/CNPJ", "REGIME_INFORMADO": "Regime informado",
     "REGIME_SUGERIDO_API": "Regime (Receita)", "DOCUMENTO_RECEBIDO": "Documento", "DATA_ENVIO": "Enviado em",
     "QTD_LEMBRETES": "Lembretes", "Origem do regime": "Origem do regime",
-    "DATA_RESPOSTA": "Respondeu em", "EMAILS": "E-mails", "OBSERVACOES": "Observações",
+    "DATA_RESPOSTA": "Respondeu em", "EMAILS": "E-mails", "OBSERVACOES": "Observações", "Compras (qtd)": "Qtd. de compras",
 }
 COLUNAS_NUMERICAS = {"Compras (qtd)", "Valor no período", "Ticket", "QTD_LEMBRETES"}
 
@@ -575,7 +575,7 @@ def _txt(v) -> str:
 
 def tabela_relatorio(linhas: pd.DataFrame) -> str:
     import html as h
-    colunas = list(linhas.columns)
+    colunas = [c for c in linhas.columns if c not in ("Ticket", "Primeira compra", "Última compra")]
     cab = "".join(f"<th>{h.escape(ROTULOS_TABELA.get(c, c))}</th>" for c in colunas)
     corpo = []
     for _, r in linhas.iterrows():
@@ -599,6 +599,10 @@ def tabela_relatorio(linhas: pd.DataFrame) -> str:
                     cel = f"R$ {_brl(float(v))}"
                 except (TypeError, ValueError):
                     cel = ""
+                try:
+                    cel += f'<div class="s">ticket R$ {_brl(float(r.get("Ticket")))}</div>'
+                except (TypeError, ValueError):
+                    pass
                 classe = "n nw"
             elif c == "Compras (qtd)":
                 try:
@@ -771,11 +775,16 @@ def painel():
 
     tab["Origem do regime"] = tab["ORIGEM_REGIME"].where(tab["ORIGEM_REGIME"] != "",
                                                           tab["REGIME_INFORMADO"].map(lambda x: "e-mail" if x else ""))
-    vis = tab[["FORNECEDOR", "CNPJ", "Status", "REGIME_INFORMADO", "Origem do regime", "REGIME_SUGERIDO_API", "Divergência", "ABC qtd.", "ABC valor", "Semáforo fiscal", "Situação", "CND", "Protestos", "SUFRAMA", "Contrato", "Compras (qtd)", "Valor no período", "Ticket", "Primeira compra", "Última compra", "Código", "Telefone",
-               "DOCUMENTO_RECEBIDO", "DATA_ENVIO", "QTD_LEMBRETES", "DATA_RESPOSTA", "EMAILS", "OBSERVACOES"]].rename(columns={
-        "FORNECEDOR": "Fornecedor", "REGIME_INFORMADO": "Regime informado", "REGIME_SUGERIDO_API": "Sugerido (API)",
-        "DOCUMENTO_RECEBIDO": "Documento", "DATA_ENVIO": "Enviado em", "QTD_LEMBRETES": "Lembretes",
-        "DATA_RESPOSTA": "Respondeu em", "EMAILS": "E-mails", "OBSERVACOES": "Observações"})
+    tab["Período"] = tab["Primeira compra"] + " a " + tab["Última compra"]
+    vis = (tab[["FORNECEDOR", "Compras (qtd)", "Valor no período", "Ticket", "ABC qtd.", "ABC valor", "Período", "CNPJ",
+               "Código", "Telefone", "EMAILS", "Status", "REGIME_INFORMADO", "REGIME_SUGERIDO_API", "Origem do regime",
+               "Divergência", "Semáforo fiscal", "Situação", "CND", "Protestos", "SUFRAMA", "Contrato",
+               "Primeira compra", "Última compra", "DOCUMENTO_RECEBIDO", "DATA_ENVIO", "QTD_LEMBRETES",
+               "DATA_RESPOSTA", "OBSERVACOES"]]
+        .rename(columns={
+                "FORNECEDOR": "Fornecedor", "REGIME_INFORMADO": "Regime informado", "REGIME_SUGERIDO_API": "Sugerido (API)",
+                "DOCUMENTO_RECEBIDO": "Documento", "DATA_ENVIO": "Enviado em", "QTD_LEMBRETES": "Lembretes",
+                "DATA_RESPOSTA": "Respondeu em", "EMAILS": "E-mails", "OBSERVACOES": "Observações"}))
     cab, bt = st.columns([4, 1])
     cab.caption(f"{len(vis)} fornecedor(es) na lista · classe ABC pela quantidade de notas e pelo valor comprado")
     bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
