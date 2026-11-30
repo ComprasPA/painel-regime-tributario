@@ -874,6 +874,13 @@ def painel():
     def tabela_levantamento():
         uf_map = uf_cadastro(horario_vigente(agora).isoformat())
         ufs_opcoes = sorted(v for v in uf_map.dropna().unique() if v)
+        def limpar_filtros():
+            valores = {"per": "Tudo", "ctr": "Todos", "recorte": "—", "ano_sr": "2026", "busca": "",
+                       "reg": "Todos", "uf": "Todas", "abcq": "Todas", "abcv": "Todas", "sem": "Todos"}
+            for chave, valor in valores.items():
+                st.session_state[chave] = valor
+            st.session_state["pag"] = 1
+        st.button("Limpar filtros", key="limpar", on_click=limpar_filtros)
         p1, p2 = st.columns([3, 2])
         periodo = p1.radio("Período", ["Tudo", "2024", "2025", "2026", "Últimos 12 meses"], horizontal=True, key="per")
         contrato_lbl = p2.radio("Fornecedores", ["Todos", "Sem contrato", "Com contrato vigente"], horizontal=True, key="ctr")
