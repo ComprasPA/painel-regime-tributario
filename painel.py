@@ -820,9 +820,13 @@ def painel():
             depois = 2 + len(numeros)
             colunas[depois].button("▶", key="pg_proxima", on_click=ir, args=(min(paginas, pag + 1),), disabled=pag == paginas)
             colunas[depois + 1].button("⏭", key="pg_ultima", on_click=ir, args=(paginas,), disabled=pag == paginas)
-            colunas[depois + 2].selectbox("Linhas", [20, 50, 100], index=[20, 50, 100].index(tam) if tam in (20, 50, 100) else 0,
-                                          key="tam_pagina", on_change=lambda: st.session_state.update(pagina=1),
-                                          label_visibility="collapsed")
+            def trocar_tamanho(n):
+                st.session_state["tam_pagina"] = n
+                st.session_state["pagina"] = 1
+            with colunas[depois + 2]:
+                for n, c in zip([20, 50, 100], st.columns(3)):
+                    c.button(str(n), key=f"tam_{n}", on_click=trocar_tamanho, args=(n,),
+                             type="primary" if n == tam else "secondary")
 
 
 if LOGIN_ATIVO and "usuario" not in st.session_state:
