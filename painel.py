@@ -870,126 +870,127 @@ def painel():
     formulario_manual(df)
 
     st.write("")
-    uf_map = uf_cadastro(horario_vigente(agora).isoformat())
-    ufs_opcoes = sorted(v for v in uf_map.dropna().unique() if v)
-    p1, p2 = st.columns([3, 2])
-    periodo = p1.radio("Período", ["Tudo", "2024", "2025", "2026", "Últimos 12 meses"], horizontal=True, key="per")
-    contrato_lbl = p2.radio("Fornecedores", ["Todos", "Sem contrato", "Com contrato vigente"], horizontal=True, key="ctr")
-    s1, s2, s3 = st.columns([2, 3, 1.5])
-    semestre_lbl = s1.radio("Semestre", ["—", "1º", "2º"], horizontal=True, key="sem_per")
-    trimestre_lbl = s2.radio("Trimestre", ["—", "T1", "T2", "T3", "T4"], horizontal=True, key="tri_per")
-    ano_sr = s3.selectbox("Ano (semestre e trimestre)", ["2024", "2025", "2026"], index=2, key="ano_sr")
-    f1, f2, f3, f4, f5, f6 = st.columns([3, 2, 2, 1.5, 1.5, 1.5])
-    busca = f1.text_input("Buscar fornecedor, código ou CNPJ", key="busca")
-    regime_sel = f2.selectbox("Regime informado", ["Todos"] + REGIMES + ["Sem resposta"], key="reg")
-    uf_sel = f3.selectbox("UF", ["Todas"] + ufs_opcoes, key="uf")
-    abc_qtd_sel = f4.selectbox("ABC qtd.", ["Todas", "A", "B", "C"], key="abcq")
-    abc_valor_sel = f5.selectbox("ABC valor", ["Todas", "A", "B", "C"], key="abcv")
-    sem_rotulo = f6.selectbox("Semáforo", ["Todos", "🟢 Verde", "🟡 Amarelo", "🔴 Vermelho"], key="sem")
-    sem_sel = {"Todos": "todos", "🟢 Verde": "verde", "🟡 Amarelo": "amarelo", "🔴 Vermelho": "vermelho"}[sem_rotulo]
-    contrato_sel = {"Todos": "todos", "Sem contrato": "sem", "Com contrato vigente": "com"}[contrato_lbl]
-    sem_per = {"—": "", "1º": "1", "2º": "2"}[semestre_lbl]
-    tri_sel = {"—": "", "T1": "1", "T2": "2", "T3": "3", "T4": "4"}[trimestre_lbl]
-    u12 = periodo == "Últimos 12 meses"
-    ano_sel = ano_sr if (sem_per or tri_sel) else ("" if periodo in ("Tudo", "Últimos 12 meses") else periodo)
-    busca = busca.strip()
-
-    tab = df.copy()
-    # uma tabela só: inclui os CNPJs da situação fiscal que não estão no levantamento (sem envio)
-    sf_todos = situacao_fiscal(horario_vigente(agora).isoformat())
-    if not sf_todos.empty:
-        fora = sf_todos[~sf_todos["CNPJ"].isin(df["ID"])]
-        if not fora.empty:
-            extra = pd.DataFrame("", index=range(len(fora)), columns=df.columns)
-            extra["ID"] = fora["CNPJ"].values
-            extra["CNPJ"] = fora["CNPJ"].values
-            extra["FORNECEDOR"] = fora["NOME"].values if "NOME" in fora.columns else ""
-            tab = pd.concat([tab, extra], ignore_index=True)
-    tab["Status"] = tab["STATUS"].map(ROTULO).fillna(tab["STATUS"])
-    tab["Divergência"] = tab.apply(lambda r: "Sim" if diverge(r["REGIME_INFORMADO"], r["REGIME_SUGERIDO_API"]) else "", axis=1)
-    abc = abc_fornecedores(horario_vigente(agora).isoformat()).set_index("CNPJ")
-    tab["ABC qtd."] = tab["ID"].map(abc["ABC_QTD"]).fillna("")
-    tab["ABC valor"] = tab["ID"].map(abc["ABC_VALOR"]).fillna("")
-    tab["Código"] = tab["ID"].map(abc["CODIGOS"]).fillna("")
-    tab["Telefone"] = tab["ID"].map(telefones_cadastro(horario_vigente(agora).isoformat())).fillna("")
-    uf_map = uf_cadastro(horario_vigente(agora).isoformat())
-    tab["UF"] = tab["ID"].map(uf_map).fillna("")
-    ufs_opcoes = sorted(v for v in uf_map.dropna().unique() if v)
-    tab["Semáforo fiscal"] = tab["ID"].map(semaforo_fiscal(horario_vigente(agora).isoformat())).map(lambda s: EMOJI_SEMAFORO.get(s, "")).fillna("")
-    sf = situacao_fiscal(horario_vigente(agora).isoformat())
-    if sf.empty:
-        sf = pd.DataFrame(columns=["CNPJ", "SITUACAO_CADASTRAL", "CND", "PROTESTOS", "SUFRAMA"])
-    sf = sf.set_index("CNPJ")
-    tab["Situação"] = tab["ID"].map(sf["SITUACAO_CADASTRAL"]).fillna("")
-    tab["CND"] = tab["ID"].map(sf["CND"]).fillna("")
-    tab["Protestos"] = tab["ID"].map(sf["PROTESTOS"]).fillna("")
-    tab["SUFRAMA"] = tab["ID"].map(sf["SUFRAMA"]).fillna("")
-    cm, ct = compras_contratos(horario_vigente(agora).isoformat())
-    estado = ct.groupby("CNPJ")["SITUACAO"].apply(lambda s: "Vigente" if (s == "Vigente").any() else "Encerrado") if not ct.empty else pd.Series(dtype=str)
-    tab["Contrato"] = tab["ID"].map(estado).fillna("Sem contrato")
-    ultimo_ym = int(cm["YM"].max()) if not cm.empty else None
-    meses = meses_pelos_parametros(ano_sel, sem_per, tri_sel, u12, ultimo_ym)
-    if not cm.empty:
-        base_cm = cm if meses is None else cm[cm.apply(lambda r: (int(r["ANO"]), int(r["MES"])) in meses, axis=1)]
-        resumo = base_cm.groupby("CNPJ").agg(qtd=("QTD", "sum"), valor=("VALOR", "sum"),
-                                             ini=("YM", "min"), fim=("YM", "max"))
-    else:
-        resumo = pd.DataFrame(columns=["qtd", "valor", "ini", "fim"])
-    tab["Compras (qtd)"] = tab["ID"].map(resumo["qtd"]).fillna(0).astype(int)
-    tab["Valor no período"] = tab["ID"].map(resumo["valor"]).fillna(0.0)
-    tab["Ticket"] = (tab["Valor no período"] / tab["Compras (qtd)"]).where(tab["Compras (qtd)"] > 0, 0.0)
-    tab["Primeira compra"] = tab["ID"].map(resumo["ini"]).map(formato_mes).fillna("")
-    tab["Última compra"] = tab["ID"].map(resumo["fim"]).map(formato_mes).fillna("")
-    if busca:
-        b = busca.upper()
-        dig = "".join(ch for ch in b if ch.isdigit())
-        tab = tab[tab["FORNECEDOR"].str.upper().str.contains(b, regex=False)
-                  | (tab["ID"].str.contains(dig, regex=False) if dig else False)]
-    if regime_sel == "Sem resposta":
-        tab = tab[tab["REGIME_INFORMADO"] == ""]
-    elif regime_sel != "Todos":
-        tab = tab[tab["REGIME_INFORMADO"] == regime_sel]
-    if uf_sel != "Todas":
-        tab = tab[tab["UF"] == uf_sel]
-    if abc_qtd_sel != "Todas":
-        tab = tab[tab["ABC qtd."] == abc_qtd_sel]
-    if abc_valor_sel != "Todas":
-        tab = tab[tab["ABC valor"] == abc_valor_sel]
-    if sem_sel in EMOJI_POR_NOME:
-        tab = tab[tab["Semáforo fiscal"] == EMOJI_POR_NOME[sem_sel]]
-    if contrato_sel == "sem":
-        tab = tab[tab["Contrato"] == "Sem contrato"]
-    elif contrato_sel == "com":
-        tab = tab[tab["Contrato"] == "Vigente"]
-
-    tab["Origem do regime"] = tab["ORIGEM_REGIME"].where(tab["ORIGEM_REGIME"] != "",
-                                                          tab["REGIME_INFORMADO"].map(lambda x: "e-mail" if x else ""))
-    tab["Período"] = tab["Primeira compra"] + " a " + tab["Última compra"]
-    vis = (tab[["FORNECEDOR", "Compras (qtd)", "Valor no período", "Ticket", "ABC qtd.", "ABC valor", "Período", "CNPJ", "UF",
-               "REGIME_INFORMADO", "REGIME_SUGERIDO_API", "Código", "Semáforo fiscal", "Situação", "CND", "Protestos",
-               "SUFRAMA", "Contrato", "Telefone", "EMAILS", "Status", "Origem do regime", "Divergência",
-               "Primeira compra", "Última compra", "DOCUMENTO_RECEBIDO", "DATA_ENVIO", "QTD_LEMBRETES",
-               "DATA_RESPOSTA", "OBSERVACOES"]]
-        .rename(columns={
-                "FORNECEDOR": "Fornecedor", "REGIME_INFORMADO": "Regime informado", "REGIME_SUGERIDO_API": "Sugerido (API)",
-                "DOCUMENTO_RECEBIDO": "Documento", "DATA_ENVIO": "Enviado em", "QTD_LEMBRETES": "Lembretes",
-                "DATA_RESPOSTA": "Respondeu em", "EMAILS": "E-mails", "OBSERVACOES": "Observações"}))
-    import calendar
-    if meses:
-        a1, m1 = min(meses)
-        a2, m2 = max(meses)
-    else:
-        a1, m1 = divmod(int(cm["YM"].min()), 100) if not cm.empty else (2024, 1)
-        a2, m2 = divmod(ultimo_ym, 100) if ultimo_ym else (2026, 12)
-    periodo_txt = f"De 01/{m1:02d}/{a1} até {calendar.monthrange(a2, m2)[1]:02d}/{m2:02d}/{a2}"
-    st.caption(f"{periodo_txt} · {len(vis)} fornecedores · R$ {_brl(float(vis['Valor no período'].sum()))} no filtro")
-    cab, bt = st.columns([4, 1])
-    cab.caption(f"{len(vis)} fornecedor(es) na lista · classe ABC pela quantidade de notas e pelo valor comprado")
-    bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
-                       width="stretch")
-    st.markdown(TABELA_CSS, unsafe_allow_html=True)
     @st.fragment
     def tabela_levantamento():
+        uf_map = uf_cadastro(horario_vigente(agora).isoformat())
+        ufs_opcoes = sorted(v for v in uf_map.dropna().unique() if v)
+        p1, p2 = st.columns([3, 2])
+        periodo = p1.radio("Período", ["Tudo", "2024", "2025", "2026", "Últimos 12 meses"], horizontal=True, key="per")
+        contrato_lbl = p2.radio("Fornecedores", ["Todos", "Sem contrato", "Com contrato vigente"], horizontal=True, key="ctr")
+        s1, s3 = st.columns([5, 1.5])
+        recorte = s1.radio("Semestre ou trimestre (um por vez)", ["—", "1º sem", "2º sem", "T1", "T2", "T3", "T4"],
+                           horizontal=True, key="recorte")
+        ano_sr = s3.selectbox("Ano do recorte", ["2024", "2025", "2026"], index=2, key="ano_sr")
+        f1, f2, f3, f4, f5, f6 = st.columns([3, 2, 2, 1.5, 1.5, 1.5])
+        busca = f1.text_input("Buscar fornecedor, código ou CNPJ", key="busca")
+        regime_sel = f2.selectbox("Regime informado", ["Todos"] + REGIMES + ["Sem resposta"], key="reg")
+        uf_sel = f3.selectbox("UF", ["Todas"] + ufs_opcoes, key="uf")
+        abc_qtd_sel = f4.selectbox("ABC qtd.", ["Todas", "A", "B", "C"], key="abcq")
+        abc_valor_sel = f5.selectbox("ABC valor", ["Todas", "A", "B", "C"], key="abcv")
+        sem_rotulo = f6.selectbox("Semáforo", ["Todos", "🟢 Verde", "🟡 Amarelo", "🔴 Vermelho"], key="sem")
+        sem_sel = {"Todos": "todos", "🟢 Verde": "verde", "🟡 Amarelo": "amarelo", "🔴 Vermelho": "vermelho"}[sem_rotulo]
+        contrato_sel = {"Todos": "todos", "Sem contrato": "sem", "Com contrato vigente": "com"}[contrato_lbl]
+        sem_per = {"1º sem": "1", "2º sem": "2"}.get(recorte, "")
+        tri_sel = {"T1": "1", "T2": "2", "T3": "3", "T4": "4"}.get(recorte, "")
+        u12 = periodo == "Últimos 12 meses"
+        ano_recorte = periodo if periodo.isdigit() else ano_sr
+        ano_sel = ano_recorte if (sem_per or tri_sel) else ("" if periodo in ("Tudo", "Últimos 12 meses") else periodo)
+        busca = busca.strip()
+
+        tab = df.copy()
+        # uma tabela só: inclui os CNPJs da situação fiscal que não estão no levantamento (sem envio)
+        sf_todos = situacao_fiscal(horario_vigente(agora).isoformat())
+        if not sf_todos.empty:
+            fora = sf_todos[~sf_todos["CNPJ"].isin(df["ID"])]
+            if not fora.empty:
+                extra = pd.DataFrame("", index=range(len(fora)), columns=df.columns)
+                extra["ID"] = fora["CNPJ"].values
+                extra["CNPJ"] = fora["CNPJ"].values
+                extra["FORNECEDOR"] = fora["NOME"].values if "NOME" in fora.columns else ""
+                tab = pd.concat([tab, extra], ignore_index=True)
+        tab["Status"] = tab["STATUS"].map(ROTULO).fillna(tab["STATUS"])
+        tab["Divergência"] = tab.apply(lambda r: "Sim" if diverge(r["REGIME_INFORMADO"], r["REGIME_SUGERIDO_API"]) else "", axis=1)
+        abc = abc_fornecedores(horario_vigente(agora).isoformat()).set_index("CNPJ")
+        tab["ABC qtd."] = tab["ID"].map(abc["ABC_QTD"]).fillna("")
+        tab["ABC valor"] = tab["ID"].map(abc["ABC_VALOR"]).fillna("")
+        tab["Código"] = tab["ID"].map(abc["CODIGOS"]).fillna("")
+        tab["Telefone"] = tab["ID"].map(telefones_cadastro(horario_vigente(agora).isoformat())).fillna("")
+        uf_map = uf_cadastro(horario_vigente(agora).isoformat())
+        tab["UF"] = tab["ID"].map(uf_map).fillna("")
+        ufs_opcoes = sorted(v for v in uf_map.dropna().unique() if v)
+        tab["Semáforo fiscal"] = tab["ID"].map(semaforo_fiscal(horario_vigente(agora).isoformat())).map(lambda s: EMOJI_SEMAFORO.get(s, "")).fillna("")
+        sf = situacao_fiscal(horario_vigente(agora).isoformat())
+        if sf.empty:
+            sf = pd.DataFrame(columns=["CNPJ", "SITUACAO_CADASTRAL", "CND", "PROTESTOS", "SUFRAMA"])
+        sf = sf.set_index("CNPJ")
+        tab["Situação"] = tab["ID"].map(sf["SITUACAO_CADASTRAL"]).fillna("")
+        tab["CND"] = tab["ID"].map(sf["CND"]).fillna("")
+        tab["Protestos"] = tab["ID"].map(sf["PROTESTOS"]).fillna("")
+        tab["SUFRAMA"] = tab["ID"].map(sf["SUFRAMA"]).fillna("")
+        cm, ct = compras_contratos(horario_vigente(agora).isoformat())
+        estado = ct.groupby("CNPJ")["SITUACAO"].apply(lambda s: "Vigente" if (s == "Vigente").any() else "Encerrado") if not ct.empty else pd.Series(dtype=str)
+        tab["Contrato"] = tab["ID"].map(estado).fillna("Sem contrato")
+        ultimo_ym = int(cm["YM"].max()) if not cm.empty else None
+        meses = meses_pelos_parametros(ano_sel, sem_per, tri_sel, u12, ultimo_ym)
+        if not cm.empty:
+            base_cm = cm if meses is None else cm[cm.apply(lambda r: (int(r["ANO"]), int(r["MES"])) in meses, axis=1)]
+            resumo = base_cm.groupby("CNPJ").agg(qtd=("QTD", "sum"), valor=("VALOR", "sum"),
+                                                 ini=("YM", "min"), fim=("YM", "max"))
+        else:
+            resumo = pd.DataFrame(columns=["qtd", "valor", "ini", "fim"])
+        tab["Compras (qtd)"] = tab["ID"].map(resumo["qtd"]).fillna(0).astype(int)
+        tab["Valor no período"] = tab["ID"].map(resumo["valor"]).fillna(0.0)
+        tab["Ticket"] = (tab["Valor no período"] / tab["Compras (qtd)"]).where(tab["Compras (qtd)"] > 0, 0.0)
+        tab["Primeira compra"] = tab["ID"].map(resumo["ini"]).map(formato_mes).fillna("")
+        tab["Última compra"] = tab["ID"].map(resumo["fim"]).map(formato_mes).fillna("")
+        if busca:
+            b = busca.upper()
+            dig = "".join(ch for ch in b if ch.isdigit())
+            tab = tab[tab["FORNECEDOR"].str.upper().str.contains(b, regex=False)
+                      | (tab["ID"].str.contains(dig, regex=False) if dig else False)]
+        if regime_sel == "Sem resposta":
+            tab = tab[tab["REGIME_INFORMADO"] == ""]
+        elif regime_sel != "Todos":
+            tab = tab[tab["REGIME_INFORMADO"] == regime_sel]
+        if uf_sel != "Todas":
+            tab = tab[tab["UF"] == uf_sel]
+        if abc_qtd_sel != "Todas":
+            tab = tab[tab["ABC qtd."] == abc_qtd_sel]
+        if abc_valor_sel != "Todas":
+            tab = tab[tab["ABC valor"] == abc_valor_sel]
+        if sem_sel in EMOJI_POR_NOME:
+            tab = tab[tab["Semáforo fiscal"] == EMOJI_POR_NOME[sem_sel]]
+        if contrato_sel == "sem":
+            tab = tab[tab["Contrato"] == "Sem contrato"]
+        elif contrato_sel == "com":
+            tab = tab[tab["Contrato"] == "Vigente"]
+
+        tab["Origem do regime"] = tab["ORIGEM_REGIME"].where(tab["ORIGEM_REGIME"] != "",
+                                                              tab["REGIME_INFORMADO"].map(lambda x: "e-mail" if x else ""))
+        tab["Período"] = tab["Primeira compra"] + " a " + tab["Última compra"]
+        vis = (tab[["FORNECEDOR", "Compras (qtd)", "Valor no período", "Ticket", "ABC qtd.", "ABC valor", "Período", "CNPJ", "UF",
+                   "REGIME_INFORMADO", "REGIME_SUGERIDO_API", "Código", "Semáforo fiscal", "Situação", "CND", "Protestos",
+                   "SUFRAMA", "Contrato", "Telefone", "EMAILS", "Status", "Origem do regime", "Divergência",
+                   "Primeira compra", "Última compra", "DOCUMENTO_RECEBIDO", "DATA_ENVIO", "QTD_LEMBRETES",
+                   "DATA_RESPOSTA", "OBSERVACOES"]]
+            .rename(columns={
+                    "FORNECEDOR": "Fornecedor", "REGIME_INFORMADO": "Regime informado", "REGIME_SUGERIDO_API": "Sugerido (API)",
+                    "DOCUMENTO_RECEBIDO": "Documento", "DATA_ENVIO": "Enviado em", "QTD_LEMBRETES": "Lembretes",
+                    "DATA_RESPOSTA": "Respondeu em", "EMAILS": "E-mails", "OBSERVACOES": "Observações"}))
+        import calendar
+        if meses:
+            a1, m1 = min(meses)
+            a2, m2 = max(meses)
+        else:
+            a1, m1 = divmod(int(cm["YM"].min()), 100) if not cm.empty else (2024, 1)
+            a2, m2 = divmod(ultimo_ym, 100) if ultimo_ym else (2026, 12)
+        periodo_txt = f"De 01/{m1:02d}/{a1} até {calendar.monthrange(a2, m2)[1]:02d}/{m2:02d}/{a2}"
+        st.caption(f"{periodo_txt} · {len(vis)} fornecedores · R$ {_brl(float(vis['Valor no período'].sum()))} no filtro")
+        cab, bt = st.columns([4, 1])
+        cab.caption(f"{len(vis)} fornecedor(es) na lista · classe ABC pela quantidade de notas e pelo valor comprado")
+        bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
+                           width="stretch")
+        st.markdown(TABELA_CSS, unsafe_allow_html=True)
         qp = st.query_params
         tam = int(st.session_state.get("tam", 20))
         paginas = max(1, -(-len(vis) // tam))
