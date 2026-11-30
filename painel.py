@@ -799,11 +799,17 @@ def mostrar_fornecedor(linha: dict) -> None:
     nome = linha.get("Fornecedor") or linha.get("CNPJ") or ""
     st.markdown(f"### {nome}")
     st.caption(f"CPF/CNPJ {linha.get('CNPJ', '')} · Código Protheus {linha.get('Código', '')}")
+    rotulos = {"Ticket": "Média de faturamento"}
+    dinheiro = {"Valor no período", "Ticket"}
     for campo, valor in linha.items():
         if campo in ("Fornecedor", "CNPJ"):
             continue
-        texto = "" if valor is None or (isinstance(valor, float) and pd.isna(valor)) else str(valor)
-        st.markdown(f"**{campo}:** {texto or '—'}")
+        vazio = valor is None or (isinstance(valor, float) and pd.isna(valor))
+        if campo in dinheiro and not vazio:
+            texto = f"R$ {_brl(float(valor))}"
+        else:
+            texto = "" if vazio else str(valor)
+        st.markdown(f"**{rotulos.get(campo, campo)}:** {texto or '—'}")
 
 
 @st.fragment(run_every=VERIFICAR_HORARIO_SEG)
@@ -1022,7 +1028,7 @@ def painel():
         evento = st.dataframe(pagina_df, hide_index=True, width="stretch", height=560, on_select="rerun",
                               selection_mode="single-row", column_config={
             "Valor no período": st.column_config.NumberColumn("Valor no período", format="R$ %.2f"),
-            "Ticket": st.column_config.NumberColumn("Média por compra", format="R$ %.2f"),
+            "Ticket": st.column_config.NumberColumn("Média de faturamento", format="R$ %.2f"),
             "Compras (qtd)": st.column_config.NumberColumn("Qtd. de compras", format="%d"),
         })
         st.caption(f"{len(vis)} fornecedor(es) · clique na linha para ver todos os dados")
