@@ -455,6 +455,70 @@ def tela_login():
             st.rerun()
 
 
+ANOS_PERIODO = [2024, 2025, 2026]
+
+
+@st.cache_data(max_entries=3, show_spinner=False)
+def compras_contratos(horario: str):
+    """Abas ComprasMes (compras por CNPJ, ano e mês) e Contratos (vigência por CNPJ)."""
+    from regime.planilha import planilha
+    libro = planilha()
+
+    def ler(aba):
+        try:
+            v = libro.worksheet(aba).get_all_values(value_render_option="UNFORMATTED_VALUE")
+            return pd.DataFrame(v[1:], columns=v[0])
+        except Exception:
+            return pd.DataFrame()
+
+    cm, ct = ler("ComprasMes"), ler("Contratos")
+    if not cm.empty:
+        cm["CNPJ"] = cm["CNPJ"].astype(str).str.zfill(14)
+        for c in ("ANO", "MES"):
+            cm[c] = pd.to_numeric(cm[c], errors="coerce").astype("Int64")
+        for c in ("QTD", "VALOR"):
+            cm[c] = pd.to_numeric(cm[c], errors="coerce")
+        cm["YM"] = cm["ANO"].astype(int) * 100 + cm["MES"].astype(int)
+    if not ct.empty:
+        ct["CNPJ"] = ct["CNPJ"].astype(str).str.zfill(14)
+    return cm, ct
+
+
+def opcoes_recorte(tipo: str) -> list[str]:
+    if tipo == "Ano":
+        return [str(a) for a in ANOS_PERIODO]
+    if tipo == "Semestre":
+        return [f"{a} {s}" for a in ANOS_PERIODO for s in ("1º", "2º")]
+    if tipo == "Trimestre":
+        return [f"{a} T{t}" for a in ANOS_PERIODO for t in range(1, 5)]
+    if tipo == "Mês":
+        return [f"{m:02d}/{a}" for a in ANOS_PERIODO for m in range(1, 13)]
+    return ["Todo o período"]
+
+
+def meses_do_recorte(tipo: str, recorte: str):
+    """Conjunto de (ano, mês) do recorte escolhido; None quando é o período todo."""
+    if tipo == "Tudo" or recorte == "Todo o período":
+        return None
+    if tipo == "Ano":
+        a = int(recorte)
+        return {(a, m) for m in range(1, 13)}
+    if tipo == "Semestre":
+        a, s = recorte.split(" ")
+        ms = range(1, 7) if s == "1º" else range(7, 13)
+        return {(int(a), m) for m in ms}
+    if tipo == "Trimestre":
+        a, t = recorte.split(" ")
+        n = int(t[1])
+        return {(int(a), m) for m in range((n - 1) * 3 + 1, n * 3 + 1)}
+    mm, aa = recorte.split("/")
+    return {(int(aa), int(mm))}
+
+
+def formato_mes(ym) -> str:
+    return "" if pd.isna(ym) else f"{int(ym) % 100:02d}/{int(ym) // 100}"
+
+
 def painel():
     agora = agora_dt()
     try:
@@ -534,6 +598,10 @@ def painel():
     formulario_manual(df)
 
     st.write("")
+    p1, p2, p3 = st.columns([1.2, 1.6, 1.6])
+    tipo_periodo = p1.selectbox("Período", ["Tudo", "Ano", "Semestre", "Trimestre", "Mês"], key="tipo_periodo")
+    recorte_periodo = p2.selectbox("Recorte", opcoes_recorte(tipo_periodo), key="recorte_periodo")
+    contrato_sel = p3.selectbox("Fornecedores", ["Todos", "Sem contrato", "Com contrato vigente"], key="contrato_sel")
     f1, f2, f3, f4, f5, f6 = st.columns([3, 2, 2, 1.5, 1.5, 1.5])
     busca = f1.text_input("Buscar fornecedor ou CNPJ", placeholder="Nome ou CNPJ", key="busca")
     status_sel = f2.multiselect("Status", list(ROTULO.values()), key="status_sel")
@@ -567,6 +635,21 @@ def painel():
     tab["CND"] = tab["ID"].map(sf["CND"]).fillna("")
     tab["Protestos"] = tab["ID"].map(sf["PROTESTOS"]).fillna("")
     tab["SUFRAMA"] = tab["ID"].map(sf["SUFRAMA"]).fillna("")
+    cm, ct = compras_contratos(horario_vigente(agora).isoformat())
+    estado = ct.groupby("CNPJ")["SITUACAO"].apply(lambda s: "Vigente" if (s == "Vigente").any() else "Encerrado") if not ct.empty else pd.Series(dtype=str)
+    tab["Contrato"] = tab["ID"].map(estado).fillna("Sem contrato")
+    meses = meses_do_recorte(tipo_periodo, recorte_periodo)
+    if not cm.empty:
+        base_cm = cm if meses is None else cm[cm.apply(lambda r: (int(r["ANO"]), int(r["MES"])) in meses, axis=1)]
+        resumo = base_cm.groupby("CNPJ").agg(qtd=("QTD", "sum"), valor=("VALOR", "sum"),
+                                             ini=("YM", "min"), fim=("YM", "max"))
+    else:
+        resumo = pd.DataFrame(columns=["qtd", "valor", "ini", "fim"])
+    tab["Compras (qtd)"] = tab["ID"].map(resumo["qtd"]).fillna(0).astype(int)
+    tab["Valor no período"] = tab["ID"].map(resumo["valor"]).fillna(0.0)
+    tab["Ticket"] = (tab["Valor no período"] / tab["Compras (qtd)"]).where(tab["Compras (qtd)"] > 0, 0.0)
+    tab["Primeira compra"] = tab["ID"].map(resumo["ini"]).map(formato_mes).fillna("")
+    tab["Última compra"] = tab["ID"].map(resumo["fim"]).map(formato_mes).fillna("")
     if busca:
         b = busca.strip().upper()
         dig = "".join(ch for ch in b if ch.isdigit())
@@ -584,10 +667,14 @@ def painel():
         tab = tab[tab["ABC valor"] == abc_valor_sel]
     if sem_sel != "Todos":
         tab = tab[tab["Semáforo fiscal"] == sem_sel.split(" ")[0]]
+    if contrato_sel == "Sem contrato":
+        tab = tab[tab["Contrato"] == "Sem contrato"]
+    elif contrato_sel == "Com contrato vigente":
+        tab = tab[tab["Contrato"] == "Vigente"]
 
     tab["Origem do regime"] = tab["ORIGEM_REGIME"].where(tab["ORIGEM_REGIME"] != "",
                                                           tab["REGIME_INFORMADO"].map(lambda x: "e-mail" if x else ""))
-    vis = tab[["FORNECEDOR", "CNPJ", "Status", "REGIME_INFORMADO", "Origem do regime", "REGIME_SUGERIDO_API", "Divergência", "ABC qtd.", "ABC valor", "Semáforo fiscal", "Situação", "CND", "Protestos", "SUFRAMA",
+    vis = tab[["FORNECEDOR", "CNPJ", "Status", "REGIME_INFORMADO", "Origem do regime", "REGIME_SUGERIDO_API", "Divergência", "ABC qtd.", "ABC valor", "Semáforo fiscal", "Situação", "CND", "Protestos", "SUFRAMA", "Contrato", "Compras (qtd)", "Valor no período", "Ticket", "Primeira compra", "Última compra",
                "DOCUMENTO_RECEBIDO", "DATA_ENVIO", "QTD_LEMBRETES", "DATA_RESPOSTA", "EMAILS", "OBSERVACOES"]].rename(columns={
         "FORNECEDOR": "Fornecedor", "REGIME_INFORMADO": "Regime informado", "REGIME_SUGERIDO_API": "Sugerido (API)",
         "DOCUMENTO_RECEBIDO": "Documento", "DATA_ENVIO": "Enviado em", "QTD_LEMBRETES": "Lembretes",
@@ -596,7 +683,10 @@ def painel():
     cab.caption(f"{len(vis)} fornecedor(es) na lista · classe ABC pela quantidade de notas e pelo valor comprado")
     bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
                        width="stretch")
-    st.dataframe(vis, hide_index=True, width="stretch", height=460)
+    st.dataframe(vis, hide_index=True, width="stretch", height=460, column_config={
+        "Valor no período": st.column_config.NumberColumn("Valor no período", format="R$ %.2f"),
+        "Ticket": st.column_config.NumberColumn("Ticket", format="R$ %.2f"),
+    })
 
 
 if LOGIN_ATIVO and "usuario" not in st.session_state:
