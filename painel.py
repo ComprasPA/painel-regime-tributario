@@ -794,6 +794,18 @@ def barra_filtros(qp, regimes: list, ufs: list, total: int, valor: float, period
     return '<div>' + cab + linha_periodo + linha_sem + formulario + resumo + '</div>'
 
 
+@st.dialog("Dados do fornecedor", width="large")
+def mostrar_fornecedor(linha: dict) -> None:
+    nome = linha.get("Fornecedor") or linha.get("CNPJ") or ""
+    st.markdown(f"### {nome}")
+    st.caption(f"CPF/CNPJ {linha.get('CNPJ', '')} · Código Protheus {linha.get('Código', '')}")
+    for campo, valor in linha.items():
+        if campo in ("Fornecedor", "CNPJ"):
+            continue
+        texto = "" if valor is None or (isinstance(valor, float) and pd.isna(valor)) else str(valor)
+        st.markdown(f"**{campo}:** {texto or '—'}")
+
+
 @st.fragment(run_every=VERIFICAR_HORARIO_SEG)
 def painel():
     agora = agora_dt()
@@ -1006,11 +1018,17 @@ def painel():
         pag = min(max(1, int(st.session_state.get("pag", 1))), paginas)
         ini = (pag - 1) * tam
         st.markdown(TABELA_CSS, unsafe_allow_html=True)
-        st.dataframe(vis.iloc[ini:ini + tam], hide_index=True, width="stretch", height=560, column_config={
+        pagina_df = vis.iloc[ini:ini + tam]
+        evento = st.dataframe(pagina_df, hide_index=True, width="stretch", height=560, on_select="rerun",
+                              selection_mode="single-row", column_config={
             "Valor no período": st.column_config.NumberColumn("Valor no período", format="R$ %.2f"),
             "Ticket": st.column_config.NumberColumn("Média por compra", format="R$ %.2f"),
             "Compras (qtd)": st.column_config.NumberColumn("Qtd. de compras", format="%d"),
         })
+        st.caption(f"{len(vis)} fornecedor(es) · clique na linha para ver todos os dados")
+        selecionados = evento.selection.rows if evento and evento.selection else []
+        if selecionados:
+            mostrar_fornecedor(pagina_df.iloc[selecionados[0]].to_dict())
         def ir_pag(n):
             st.session_state["pag"] = n
 
