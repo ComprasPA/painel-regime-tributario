@@ -217,51 +217,53 @@ def formulario_manual(df: pd.DataFrame):
     Fica marcado como manual e o agente passa a cobrar só o documento."""
     if msg := st.session_state.pop("msg_manual", None):
         (st.success if msg[0] == "ok" else st.warning)(msg[1])
-    with st.expander("Registrar regime informado por outro canal (telefone, WhatsApp...)"):
-        opcoes = df.sort_values("FORNECEDOR")
-        rotulos = {r["ID"]: f"{r['FORNECEDOR']} — {r['CNPJ']}" for _, r in opcoes.iterrows()}
-        conflito = st.session_state.get("conflito_manual")
-        with st.form("form_manual", clear_on_submit=False):
-            id_ = st.selectbox("Fornecedor", list(rotulos), format_func=rotulos.get, index=None,
-                               placeholder="Digite o nome ou o CNPJ")
-            c1, c2 = st.columns(2)
-            regime = c1.radio("Regime informado", ["MEI", "Simples Nacional", "Lucro Presumido", "Lucro Real"],
-                              index=None, horizontal=True)
-            canal = c2.selectbox("Como o fornecedor informou", CANAIS_MANUAIS, index=None, placeholder="Selecione")
-            c3, c4 = st.columns(2)
-            por = c3.selectbox("Registrado por", USUARIOS + ["Outro"], index=None, placeholder="Seu nome")
-            outro = c3.text_input("Seu nome (se escolheu Outro)", label_visibility="collapsed",
-                                  placeholder="Seu nome, se escolheu Outro")
-            por = (outro.strip() if por == "Outro" else por) or ""
-            doc = c4.checkbox("O documento comprobatório também já chegou")
-            obs = st.text_input("Observação (opcional)", placeholder="Ex.: falou com Maria do financeiro em 15/10")
-            forcar = False
-            if conflito:
-                forcar = st.checkbox(f"Substituir o regime que já está no cadastro de {rotulos.get(conflito, '')}")
-            enviar = st.form_submit_button("Registrar regime", type="primary")
-        if enviar:
-            faltando = [n for n, v in (("fornecedor", id_), ("regime", regime), ("canal", canal), ("quem registrou", por.strip())) if not v]
-            if faltando:
-                st.warning("Preencha: " + ", ".join(faltando) + ".")
-                return
-            res = registrar_regime_manual(id_, regime, canal, por.strip(), documento_recebido=doc, observacao=obs,
-                                          forcar=forcar and conflito == id_)
-            nome = rotulos[id_].split(" — ")[0]
-            if res == "conflito":
-                st.session_state["conflito_manual"] = id_
-                st.session_state["msg_manual"] = ("aviso", f"{nome}: o cadastro já tem outro regime. Confira e, se for o "
-                                                  "caso, marque “Substituir” e registre de novo.")
-            elif res == "ja_comprovado":
-                st.session_state["msg_manual"] = ("aviso", f"{nome} já está comprovado. Nada foi alterado.")
-            else:
-                st.session_state.pop("conflito_manual", None)
-                st.session_state["msg_manual"] = ("ok", f"{nome}: {regime} registrado ({canal.lower()}). " + (
-                    "Fornecedor comprovado." if doc else "A partir de agora o agente cobra só o documento."))
-            carregar.clear()
-            st.rerun()
+@st.dialog("Registrar regime informado por outro canal")
+def dialogo_manual(df: pd.DataFrame):
+    """Regime informado pelo fornecedor fora do e-mail (telefone, WhatsApp...)."""
+    opcoes = df.sort_values("FORNECEDOR")
+    rotulos = {r["ID"]: f"{r['FORNECEDOR']} — {r['CNPJ']}" for _, r in opcoes.iterrows()}
+    conflito = st.session_state.get("conflito_manual")
+    with st.form("form_manual", clear_on_submit=False):
+        id_ = st.selectbox("Fornecedor", list(rotulos), format_func=rotulos.get, index=None,
+                           placeholder="Digite o nome ou o CNPJ")
+        c1, c2 = st.columns(2)
+        regime = c1.radio("Regime informado", ["MEI", "Simples Nacional", "Lucro Presumido", "Lucro Real"],
+                          index=None, horizontal=True)
+        canal = c2.selectbox("Como o fornecedor informou", CANAIS_MANUAIS, index=None, placeholder="Selecione")
+        c3, c4 = st.columns(2)
+        por = c3.selectbox("Registrado por", USUARIOS + ["Outro"], index=None, placeholder="Seu nome")
+        outro = c3.text_input("Seu nome (se escolheu Outro)", label_visibility="collapsed",
+                              placeholder="Seu nome, se escolheu Outro")
+        por = (outro.strip() if por == "Outro" else por) or ""
+        doc = c4.checkbox("O documento comprobatório também já chegou")
+        obs = st.text_input("Observação (opcional)", placeholder="Ex.: falou com Maria do financeiro em 15/10")
+        forcar = False
+        if conflito:
+            forcar = st.checkbox(f"Substituir o regime que já está no cadastro de {rotulos.get(conflito, '')}")
+        enviar = st.form_submit_button("Registrar regime", type="primary")
+    if enviar:
+        faltando = [n for n, v in (("fornecedor", id_), ("regime", regime), ("canal", canal), ("quem registrou", por.strip())) if not v]
+        if faltando:
+            st.warning("Preencha: " + ", ".join(faltando) + ".")
+            return
+        res = registrar_regime_manual(id_, regime, canal, por.strip(), documento_recebido=doc, observacao=obs,
+                                      forcar=forcar and conflito == id_)
+        nome = rotulos[id_].split(" — ")[0]
+        if res == "conflito":
+            st.session_state["conflito_manual"] = id_
+            st.session_state["msg_manual"] = ("aviso", f"{nome}: o cadastro já tem outro regime. Confira e, se for o "
+                                              "caso, marque “Substituir” e registre de novo.")
+        elif res == "ja_comprovado":
+            st.session_state["msg_manual"] = ("aviso", f"{nome} já está comprovado. Nada foi alterado.")
+        else:
+            st.session_state.pop("conflito_manual", None)
+            st.session_state["msg_manual"] = ("ok", f"{nome}: {regime} registrado ({canal.lower()}). " + (
+                "Fornecedor comprovado." if doc else "A partir de agora o agente cobra só o documento."))
+        carregar.clear()
+        st.rerun()
 
 
-@st.fragment(run_every=VERIFICAR_HORARIO_SEG)
+
 @st.cache_data(max_entries=3, show_spinner=False)
 def semaforo_fiscal(horario: str) -> pd.Series:
     """Semáforo por CNPJ (aba SituacaoFiscal). Só a classe: no app público não aparecem situação nem valores."""
@@ -791,6 +793,7 @@ def barra_filtros(qp, regimes: list, ufs: list, total: int, valor: float, period
     return '<div>' + cab + linha_periodo + linha_sem + formulario + resumo + '</div>'
 
 
+@st.fragment(run_every=VERIFICAR_HORARIO_SEG)
 def painel():
     agora = agora_dt()
     try:
@@ -846,7 +849,7 @@ def painel():
 
     st.write("")
     e, d = st.columns(2)
-    with e.container(border=True):
+    with e.container(border=True, height=340):
         st.markdown("**Regime informado pelos fornecedores**")
         inf = base["REGIME_INFORMADO"].value_counts()
         maior = max([int(inf.get(r, 0)) for r in REGIMES] + [1])
@@ -855,7 +858,7 @@ def painel():
         st.markdown(f'<div class="reg">{linhas}</div>', unsafe_allow_html=True)
         div = int(base.apply(lambda r: diverge(r["REGIME_INFORMADO"], r["REGIME_SUGERIDO_API"]), axis=1).sum())
         st.caption(f"Divergências entre o informado e a consulta de CNPJ: {div}")
-    with d.container(border=True):
+    with d.container(border=True, height=340):
         st.markdown("**Últimas atualizações do agente**")
         mov = base[base["STATUS"].isin(ENVIADOS | {"erro"})].sort_values("ATUALIZADO_EM", ascending=False).head(8)
         if mov.empty:
@@ -992,7 +995,9 @@ def painel():
             for chave, valor in valores.items():
                 st.session_state[chave] = valor
             st.session_state["pag"] = 1
-        cab, lim, bt = st.columns([4, 1, 1])
+        cab, reg, lim, bt = st.columns([3, 1.3, 1, 1])
+        if reg.button("Registrar regime", key="abrir_registro", width="stretch"):
+            dialogo_manual(df)
         lim.button("Limpar filtros", key="limpar", on_click=limpar_filtros, width="stretch")
         cab.caption(f"{len(vis)} fornecedor(es) na lista · classe ABC pela quantidade de notas e pelo valor comprado")
         bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
