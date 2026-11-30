@@ -794,22 +794,49 @@ def barra_filtros(qp, regimes: list, ufs: list, total: int, valor: float, period
     return '<div>' + cab + linha_periodo + linha_sem + formulario + resumo + '</div>'
 
 
+GRUPOS_POPUP = [
+    ("Identificação", [("Código Protheus", "Código"), ("CPF/CNPJ", "CNPJ"), ("UF", "UF")]),
+    ("Compras", [("Quantidade de compras", "Compras (qtd)"), ("Valor de faturamento no período", "Valor no período"),
+                 ("Média de faturamento", "Ticket"), ("Primeira compra", "Primeira compra"),
+                 ("Última compra", "Última compra")]),
+    ("Classificação", [("ABC quantidade", "ABC qtd."), ("ABC valor", "ABC valor"),
+                       ("Semáforo fiscal", "Semáforo fiscal"), ("Contrato", "Contrato")]),
+    ("Regime e situação", [("Regime informado", "REGIME_INFORMADO"), ("Regime (Receita)", "REGIME_SUGERIDO_API"),
+                           ("Origem do regime", "Origem do regime"), ("Divergência", "Divergência"),
+                           ("Situação cadastral", "Situação"), ("CND", "CND"), ("Protestos", "Protestos"),
+                           ("SUFRAMA", "SUFRAMA"), ("Status no levantamento", "Status")]),
+    ("Contato", [("Telefone", "Telefone"), ("E-mails", "E-mails")]),
+    ("Acompanhamento", [("Documento", "Documento"), ("Enviado em", "Enviado em"), ("Lembretes", "Lembretes"),
+                        ("Respondeu em", "Respondeu em"), ("Observações", "Observações")]),
+]
+DINHEIRO = {"Valor no período", "Ticket"}
+
+
 @st.dialog("Dados do fornecedor", width="large")
 def mostrar_fornecedor(linha: dict) -> None:
+    import html as h
     nome = linha.get("Fornecedor") or linha.get("CNPJ") or ""
-    st.markdown(f"### {nome}")
+    st.markdown(f"#### {h.escape(str(nome))}")
     st.caption(f"CPF/CNPJ {linha.get('CNPJ', '')} · Código Protheus {linha.get('Código', '')}")
-    rotulos = {"Ticket": "Média de faturamento"}
-    dinheiro = {"Valor no período", "Ticket"}
-    for campo, valor in linha.items():
-        if campo in ("Fornecedor", "CNPJ"):
-            continue
-        vazio = valor is None or (isinstance(valor, float) and pd.isna(valor))
-        if campo in dinheiro and not vazio:
-            texto = f"R$ {_brl(float(valor))}"
-        else:
-            texto = "" if vazio else str(valor)
-        st.markdown(f"**{rotulos.get(campo, campo)}:** {texto or '—'}")
+
+    def texto(chave):
+        valor = linha.get(chave)
+        if valor is None or (isinstance(valor, float) and pd.isna(valor)) or str(valor) == "":
+            return "—"
+        if chave in DINHEIRO:
+            return f"R$ {_brl(float(valor))}"
+        return str(valor)
+    blocos = []
+    for titulo, campos in GRUPOS_POPUP:
+        linhas = "".join(f'<tr><td class="pop-rot">{h.escape(r)}</td><td class="pop-val">{h.escape(texto(c))}</td></tr>'
+                         for r, c in campos)
+        blocos.append(f'<div class="pop-bloco"><div class="pop-tit">{titulo}</div><table class="pop">{linhas}</table></div>')
+    st.markdown(TABELA_CSS + '<style>.pop-bloco{margin:10px 0 14px}.pop-tit{font-size:11px;font-weight:700;'
+                'letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:4px}'
+                '.pop{width:100%;border-collapse:collapse;font-size:14px}'
+                '.pop td{padding:7px 4px;border-bottom:1px solid rgba(128,128,128,.18)}'
+                '.pop-rot{opacity:.75;width:45%}.pop-val{font-weight:600;text-align:right}</style>'
+                + "".join(blocos), unsafe_allow_html=True)
 
 
 @st.fragment(run_every=VERIFICAR_HORARIO_SEG)
@@ -1027,7 +1054,7 @@ def painel():
         pagina_df = vis.iloc[ini:ini + tam]
         evento = st.dataframe(pagina_df, hide_index=True, width="stretch", height=560, on_select="rerun",
                               selection_mode="single-row", column_config={
-            "Valor no período": st.column_config.NumberColumn("Valor no período", format="R$ %.2f"),
+            "Valor no período": st.column_config.NumberColumn("Valor de faturamento no período", format="R$ %.2f"),
             "Ticket": st.column_config.NumberColumn("Média de faturamento", format="R$ %.2f"),
             "Compras (qtd)": st.column_config.NumberColumn("Qtd. de compras", format="%d"),
         })
