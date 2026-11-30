@@ -1018,7 +1018,7 @@ def painel():
             st.session_state["pag"] = 1
         janela = max(1, min(pag - 4, paginas - 9))
         numeros = list(range(janela, min(paginas, janela + 9) + 1))
-        esq, meio, dir_ = st.columns([2, 5, 2])
+        esq, meio = st.columns([2, 7])
         esq.caption(f"Página {pag} de {paginas}")
 
         def pagina_mudou():
@@ -1031,22 +1031,11 @@ def painel():
             st.session_state["pag"] = nova
             st.session_state["pg_pills"] = str(nova)
 
-        def tam_mudou():
-            escolha = st.session_state.get("tam_pills")
-            if escolha is None:
-                st.session_state["tam_pills"] = str(tam)
-                return
-            st.session_state["tam"] = int(escolha)
-            st.session_state["pag"] = 1
-            st.session_state["pg_pills"] = "1"
         janela = max(1, min(pag - 4, paginas - 9))
         numeros = [str(n) for n in range(janela, min(paginas, janela + 9) + 1)]
         opcoes_pg = ["⏮", "◀"] + numeros + ["▶", "⏭"]
         with meio:
             st.pills("Página", opcoes_pg, default=str(pag), key="pg_pills", on_change=pagina_mudou,
-                     label_visibility="collapsed")
-        with dir_:
-            st.pills("Linhas", ["20", "40", "60"], default=str(tam), key="tam_pills", on_change=tam_mudou,
                      label_visibility="collapsed")
 
 
