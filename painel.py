@@ -545,6 +545,7 @@ TABELA_CSS = """<style>
 .abc{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;font-weight:700;font-size:12px}
 .abc.A{background:#0F6A5C;color:#fff}.abc.B{background:#5E9C8F;color:#fff}.abc.C{background:#D3E3DE;color:#17262E}
 .st-key-paginacao [data-testid="stHorizontalBlock"]{gap:4px;align-items:center}
+.st-key-paginacao [data-testid="stColumn"] [data-testid="stHorizontalBlock"]{justify-content:flex-end}
 .st-key-paginacao [data-testid="stColumn"]{flex:0 0 auto;width:auto;min-width:0}
 .st-key-paginacao button{min-height:26px;height:26px;padding:0 6px;font-size:12px;line-height:1}
 .st-key-paginacao [data-testid="stSelectbox"]{min-width:72px!important;width:72px!important}
