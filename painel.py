@@ -643,25 +643,34 @@ def tabela_relatorio(linhas: pd.DataFrame) -> str:
 
 
 def barra_paginacao(pag: int, paginas: int, tam: int, total: int) -> str:
-    """Paginação em HTML: cada botão é um link com ?pag=N&tam=T (não depende da versão do Streamlit)."""
-    def link(n, texto, ativo=False, desativado=False):
-        if desativado:
-            return f'<span class="pg off">{texto}</span>'
-        cls = "pg on" if ativo else "pg"
-        return f'<a class="{cls}" href="?pag={n}&tam={tam}" target="_self">{texto}</a>'
+    """Paginação em HTML: cada botão é um link com ?pag=N&tam=T. Estilo em linha, sem depender de CSS."""
+    base = ("display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;"
+            "padding:0 6px;border:1px solid rgba(128,128,128,.5);border-radius:6px;color:inherit;"
+            "text-decoration:none;box-sizing:border-box;font-size:14px;line-height:1;margin:0 1px")
+    ativo = base + ";background:#D9534F;border-color:#D9534F;color:#fff;font-weight:700"
+    desativo = base + ";opacity:.35;pointer-events:none"
+
+    def link(n, texto, marcado=False, desabilitado=False):
+        if desabilitado:
+            return f'<span style="{desativo}">{texto}</span>'
+        estilo = ativo if marcado else base
+        return f'<a href="?pag={n}&tam={tam}" target="_self" style="{estilo}">{texto}</a>'
+
     janela = max(1, min(pag - 4, paginas - 9))
     numeros = range(janela, min(paginas, janela + 9) + 1)
-    partes = [link(1, "⏮", desativado=pag == 1), link(max(1, pag - 1), "◀", desativado=pag == 1)]
-    partes += [link(n, str(n), ativo=n == pag) for n in numeros]
-    partes += [link(min(paginas, pag + 1), "▶", desativado=pag == paginas),
-               link(paginas, "⏭", desativado=pag == paginas)]
+    partes = [link(1, "⏮", desabilitado=pag == 1), link(max(1, pag - 1), "◀", desabilitado=pag == 1)]
+    partes += [link(n, str(n), marcado=n == pag) for n in numeros]
+    partes += [link(min(paginas, pag + 1), "▶", desabilitado=pag == paginas),
+               link(paginas, "⏭", desabilitado=pag == paginas)]
     tamanhos = "".join(
-        f'<a class="pg{" on" if t == tam else ""}" href="?pag=1&tam={t}" target="_self">{t}</a>' for t in (20, 40, 60))
+        f'<a href="?pag=1&tam={t}" target="_self" style="{ativo if t == tam else base}">{t}</a>'
+        for t in (20, 40, 60))
+    info = 'style="font-size:14px;opacity:.75"'
     return (
-        '<div class="pag-bar">'
-        f'<span class="pag-info">Página {pag} de {paginas} · {total} fornecedor(es)</span>'
-        f'<span class="pag-links">{"".join(partes)}</span>'
-        f'<span class="pag-tam">{tamanhos}</span>'
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px">'
+        f'<span {info}>Página {pag} de {paginas} · {total} fornecedor(es)</span>'
+        f'<span style="display:inline-flex;gap:2px;align-items:center">{"".join(partes)}</span>'
+        f'<span style="display:inline-flex;gap:4px;align-items:center">{tamanhos}</span>'
         '</div>')
 
 
