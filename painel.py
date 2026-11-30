@@ -790,12 +790,27 @@ def painel():
     bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
                        width="stretch")
     st.markdown(TABELA_CSS, unsafe_allow_html=True)
-    por_pagina = 50
-    paginas = max(1, -(-len(vis) // por_pagina))
-    pagina = st.number_input("Página", min_value=1, max_value=paginas, value=1, step=1, key="pag_relatorio")
-    ini = (int(pagina) - 1) * por_pagina
-    st.markdown(tabela_relatorio(vis.iloc[ini:ini + por_pagina]), unsafe_allow_html=True)
-    st.caption(f"Página {int(pagina)} de {paginas} · {len(vis)} fornecedor(es)")
+    tam = int(st.session_state.get("tam_pagina", 20))
+    paginas = max(1, -(-len(vis) // tam))
+    pag = min(max(1, int(st.session_state.get("pagina", 1))), paginas)
+    ini = (pag - 1) * tam
+    st.markdown(tabela_relatorio(vis.iloc[ini:ini + tam]), unsafe_allow_html=True)
+    st.caption(f"Página {pag} de {paginas} · {len(vis)} fornecedor(es)")
+    janela_ini = max(1, min(pag - 4, paginas - 9))
+    numeros = list(range(janela_ini, min(paginas, janela_ini + 9) + 1))
+    colunas = st.columns([0.6, 0.6] + [0.6] * len(numeros) + [0.6, 0.6, 1.2])
+    def ir(n):
+        st.session_state["pagina"] = n
+    colunas[0].button("⏮", key="pg_primeira", on_click=ir, args=(1,), disabled=pag == 1)
+    colunas[1].button("◀", key="pg_anterior", on_click=ir, args=(max(1, pag - 1),), disabled=pag == 1)
+    for i, n in enumerate(numeros):
+        colunas[2 + i].button(str(n), key=f"pg_{n}", on_click=ir, args=(n,),
+                              type="primary" if n == pag else "secondary")
+    depois = 2 + len(numeros)
+    colunas[depois].button("▶", key="pg_proxima", on_click=ir, args=(min(paginas, pag + 1),), disabled=pag == paginas)
+    colunas[depois + 1].button("⏭", key="pg_ultima", on_click=ir, args=(paginas,), disabled=pag == paginas)
+    colunas[depois + 2].selectbox("Linhas", [20, 50, 100], index=[20, 50, 100].index(tam) if tam in (20, 50, 100) else 0,
+                                  key="tam_pagina", on_change=lambda: st.session_state.update(pagina=1))
 
 
 if LOGIN_ATIVO and "usuario" not in st.session_state:
