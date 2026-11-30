@@ -894,6 +894,13 @@ def painel():
         ano_recorte = periodo if periodo.isdigit() else ano_sr
         ano_sel = ano_recorte if (sem_per or tri_sel) else ("" if periodo in ("Tudo", "Últimos 12 meses") else periodo)
         busca = busca.strip()
+        ordem_opcoes = {"Valor no período": "Valor no período", "Qtd. de compras": "Compras (qtd)",
+                        "Fornecedor": "FORNECEDOR", "ABC valor": "ABC valor", "CPF/CNPJ": "CNPJ"}
+        o1, o2, _o3 = st.columns([3, 3, 6])
+        ordenar_rotulo = o1.selectbox("Ordenar por", list(ordem_opcoes), index=0, key="ordenar")
+        direcao = o2.radio("Direção", ["Maior → menor", "Menor → maior"], horizontal=True, key="direcao")
+        ordenar_col = ordem_opcoes[ordenar_rotulo]
+        ordem_asc = direcao == "Menor → maior"
 
         tab = df.copy()
         # uma tabela só: inclui os CNPJs da situação fiscal que não estão no levantamento (sem envio)
@@ -966,6 +973,7 @@ def painel():
         tab["Origem do regime"] = tab["ORIGEM_REGIME"].where(tab["ORIGEM_REGIME"] != "",
                                                               tab["REGIME_INFORMADO"].map(lambda x: "e-mail" if x else ""))
         tab["Período"] = tab["Primeira compra"] + " a " + tab["Última compra"]
+        tab = tab.sort_values(ordenar_col, ascending=ordem_asc, kind="mergesort", na_position="last")
         vis = (tab[["FORNECEDOR", "Compras (qtd)", "Valor no período", "Ticket", "ABC qtd.", "ABC valor", "Período", "CNPJ", "UF",
                    "REGIME_INFORMADO", "REGIME_SUGERIDO_API", "Código", "Semáforo fiscal", "Situação", "CND", "Protestos",
                    "SUFRAMA", "Contrato", "Telefone", "EMAILS", "Status", "Origem do regime", "Divergência",
