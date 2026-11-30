@@ -874,13 +874,6 @@ def painel():
     def tabela_levantamento():
         uf_map = uf_cadastro(horario_vigente(agora).isoformat())
         ufs_opcoes = sorted(v for v in uf_map.dropna().unique() if v)
-        def limpar_filtros():
-            valores = {"per": "Tudo", "ctr": "Todos", "recorte": "—", "ano_sr": "2026", "busca": "",
-                       "reg": "Todos", "uf": "Todas", "abcq": "Todas", "abcv": "Todas", "sem": "Todos"}
-            for chave, valor in valores.items():
-                st.session_state[chave] = valor
-            st.session_state["pag"] = 1
-        st.button("Limpar filtros", key="limpar", on_click=limpar_filtros)
         p1, p2 = st.columns([3, 2])
         periodo = p1.radio("Período", ["Tudo", "2024", "2025", "2026", "Últimos 12 meses"], horizontal=True, key="per")
         contrato_lbl = p2.radio("Fornecedores", ["Todos", "Sem contrato", "Com contrato vigente"], horizontal=True, key="ctr")
@@ -993,7 +986,14 @@ def painel():
             a2, m2 = divmod(ultimo_ym, 100) if ultimo_ym else (2026, 12)
         periodo_txt = f"De 01/{m1:02d}/{a1} até {calendar.monthrange(a2, m2)[1]:02d}/{m2:02d}/{a2}"
         st.caption(f"{periodo_txt} · {len(vis)} fornecedores · R$ {_brl(float(vis['Valor no período'].sum()))} no filtro")
-        cab, bt = st.columns([4, 1])
+        def limpar_filtros():
+            valores = {"per": "Tudo", "ctr": "Todos", "recorte": "—", "ano_sr": "2026", "busca": "",
+                       "reg": "Todos", "uf": "Todas", "abcq": "Todas", "abcv": "Todas", "sem": "Todos"}
+            for chave, valor in valores.items():
+                st.session_state[chave] = valor
+            st.session_state["pag"] = 1
+        cab, lim, bt = st.columns([4, 1, 1])
+        lim.button("Limpar filtros", key="limpar", on_click=limpar_filtros, width="stretch")
         cab.caption(f"{len(vis)} fornecedor(es) na lista · classe ABC pela quantidade de notas e pelo valor comprado")
         bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
                            width="stretch")
