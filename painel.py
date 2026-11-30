@@ -544,9 +544,9 @@ TABELA_CSS = """<style>
 .rel .s{font-size:12px;opacity:.65;margin-top:2px}
 .abc{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;font-weight:700;font-size:12px}
 .abc.A{background:#0F6A5C;color:#fff}.abc.B{background:#5E9C8F;color:#fff}.abc.C{background:#D3E3DE;color:#17262E}
-.pag-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:12px}
+.pag-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:13.8px}
 .pag-links,.pag-tam{display:inline-flex;gap:4px;align-items:center}
-.pag{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border:1px solid rgba(128,128,128,.4);border-radius:6px;color:inherit;text-decoration:none;box-sizing:border-box;line-height:1}
+.pag{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border:1px solid rgba(128,128,128,.4);border-radius:6px;color:inherit;text-decoration:none;box-sizing:border-box;line-height:1;font-size:13.8px}
 .pag:hover{background:rgba(128,128,128,.15)}
 .pag.on{background:#D9534F;border-color:#D9534F;color:#fff}
 .pag.off{opacity:.35;cursor:default}
