@@ -534,12 +534,13 @@ def painel():
     formulario_manual(df)
 
     st.write("")
-    f1, f2, f3, f4, f5 = st.columns([3, 2, 2, 1.5, 1.5])
+    f1, f2, f3, f4, f5, f6 = st.columns([3, 2, 2, 1.5, 1.5, 1.5])
     busca = f1.text_input("Buscar fornecedor ou CNPJ", placeholder="Nome ou CNPJ", key="busca")
     status_sel = f2.multiselect("Status", list(ROTULO.values()), key="status_sel")
     regime_sel = f3.selectbox("Regime informado", ["Todos"] + REGIMES + ["Sem resposta"], key="regime_sel")
     abc_qtd_sel = f4.selectbox("ABC qtd.", ["Todas", "A", "B", "C"], key="abc_qtd_sel")
     abc_valor_sel = f5.selectbox("ABC valor", ["Todas", "A", "B", "C"], key="abc_valor_sel")
+    sem_sel = f6.selectbox("Semáforo", ["Todos", "🟢 Verde", "🟡 Amarelo", "🔴 Vermelho"], key="sem_sel")
 
     tab = df.copy()
     # uma tabela só: inclui os CNPJs da situação fiscal que não estão no levantamento (sem envio)
@@ -581,6 +582,8 @@ def painel():
         tab = tab[tab["ABC qtd."] == abc_qtd_sel]
     if abc_valor_sel != "Todas":
         tab = tab[tab["ABC valor"] == abc_valor_sel]
+    if sem_sel != "Todos":
+        tab = tab[tab["Semáforo fiscal"] == sem_sel.split(" ")[0]]
 
     tab["Origem do regime"] = tab["ORIGEM_REGIME"].where(tab["ORIGEM_REGIME"] != "",
                                                           tab["REGIME_INFORMADO"].map(lambda x: "e-mail" if x else ""))
