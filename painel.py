@@ -535,9 +535,9 @@ def formato_mes(ym) -> str:
 
 
 TABELA_CSS = """<style>
-.rel-wrap{overflow:auto;max-height:640px;border:1px solid rgba(128,128,128,.25);border-radius:10px}
-.rel{width:100%;border-collapse:collapse;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums}
-.rel th{position:sticky;top:0;z-index:1;text-align:left;font-size:12px;font-weight:600;padding:10px 12px;white-space:nowrap;background:Canvas;opacity:1}
+.rel-wrap{overflow:auto;max-height:640px;border:1px solid rgba(128,128,128,.18);border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.18),0 8px 24px rgba(0,0,0,.12)}
+.rel{width:100%;border-collapse:collapse;font-family:Inter,"Segoe UI",system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums}
+.rel th{position:sticky;top:0;z-index:1;text-align:left;font-size:12px;font-weight:600;letter-spacing:.02em;padding:10px 12px;white-space:nowrap;background:Canvas;opacity:1}
 .rel th,.rel td{border-left:0;border-right:0}
 .rel td{padding:12px;border-top:1px solid rgba(128,128,128,.2);vertical-align:top}
 .rel tr:hover td{background:rgba(128,128,128,.07)}
