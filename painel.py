@@ -642,28 +642,73 @@ def tabela_relatorio(linhas: pd.DataFrame) -> str:
             f'<tbody>{"".join(corpo)}</tbody></table></div>')
 
 
-def barra_paginacao(pag: int, paginas: int, tam: int, total: int) -> str:
-    """Paginação em HTML: cada botão é um link com ?pag=N&tam=T. Estilo em linha, sem depender de CSS."""
-    base = ("display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;"
-            "padding:0 6px;border:1px solid rgba(128,128,128,.5);border-radius:6px;color:inherit;"
-            "text-decoration:none;box-sizing:border-box;font-size:14px;line-height:1;margin:0 1px")
-    ativo = base + ";background:#D9534F;border-color:#D9534F;color:#fff;font-weight:700"
-    desativo = base + ";opacity:.35;pointer-events:none"
+EMOJI_POR_NOME = {"verde": "🟢", "amarelo": "🟡", "vermelho": "🔴"}
 
-    def link(n, texto, marcado=False, desabilitado=False):
+
+@st.cache_data(max_entries=3, show_spinner=False)
+def uf_cadastro(horario: str) -> pd.Series:
+    """UF do fornecedor, lida do endereço no cadastro (ex.: 'PETROPOLIS - MANAUS/AM')."""
+    try:
+        from regime.planilha import planilha
+        v = planilha().worksheet("CadastroFornecedores").get_all_values()
+        df = pd.DataFrame(v[1:], columns=v[0])
+        cnpj = df["CNPJ"].astype(str).str.replace(r"\D", "", regex=True).str.zfill(14)
+        uf = df["ENDERECO"].astype(str).str.extract(r"/\s*([A-Z]{2})\b")[0]
+        s = pd.Series(uf.values, index=cnpj.values)
+        return s[~s.index.duplicated()].dropna()
+    except Exception:
+        return pd.Series(dtype=str)
+
+
+def meses_pelos_parametros(ano: str, sem: str, tri: str, u12: bool, ultimo_ym):
+    """Conjunto de (ano, mês) escolhido nos botões; None quando é o período todo."""
+    if u12 and ultimo_ym:
+        a, m = divmod(int(ultimo_ym), 100)
+        ms = set()
+        for _ in range(12):
+            ms.add((a, m))
+            m -= 1
+            if m == 0:
+                m, a = 12, a - 1
+        return ms
+    if not ano.isdigit():
+        if sem in ("1", "2") or tri in ("1", "2", "3", "4"):
+            ano = "2026"
+        else:
+            return None
+    a = int(ano)
+    if sem in ("1", "2"):
+        return {(a, m) for m in (range(1, 7) if sem == "1" else range(7, 13))}
+    if tri in ("1", "2", "3", "4"):
+        n = int(tri)
+        return {(a, m) for m in range((n - 1) * 3 + 1, n * 3 + 1)}
+    return {(a, m) for m in range(1, 13)}
+
+
+def barra_paginacao(pag: int, paginas: int, tam: int, total: int, extra: dict) -> str:
+    """Paginação em HTML: cada botão é um link que mantém os filtros (extra) e troca pag/tam."""
+    from urllib.parse import urlencode
+    base_qs = urlencode(extra)
+    botao = ("display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;"
+             "padding:0 6px;border:1px solid rgba(128,128,128,.5);border-radius:6px;color:inherit;"
+             "text-decoration:none;box-sizing:border-box;font-size:14px;line-height:1;margin:0 1px")
+    ativo = botao + ";background:#D9534F;border-color:#D9534F;color:#fff;font-weight:700"
+    desativo = botao + ";opacity:.35;pointer-events:none"
+
+    def link_pag(n, texto, marcado=False, desabilitado=False):
         if desabilitado:
             return f'<span style="{desativo}">{texto}</span>'
-        estilo = ativo if marcado else base
-        return f'<a href="?pag={n}&tam={tam}" target="_self" style="{estilo}">{texto}</a>'
+        partes = [x for x in (base_qs, f"pag={n}", f"tam={tam}") if x]
+        return f'<a href="?{"&".join(partes)}" target="_self" style="{ativo if marcado else botao}">{texto}</a>'
 
     janela = max(1, min(pag - 4, paginas - 9))
     numeros = range(janela, min(paginas, janela + 9) + 1)
-    partes = [link(1, "⏮", desabilitado=pag == 1), link(max(1, pag - 1), "◀", desabilitado=pag == 1)]
-    partes += [link(n, str(n), marcado=n == pag) for n in numeros]
-    partes += [link(min(paginas, pag + 1), "▶", desabilitado=pag == paginas),
-               link(paginas, "⏭", desabilitado=pag == paginas)]
+    partes = [link_pag(1, "⏮", desabilitado=pag == 1), link_pag(max(1, pag - 1), "◀", desabilitado=pag == 1)]
+    partes += [link_pag(n, str(n), marcado=n == pag) for n in numeros]
+    partes += [link_pag(min(paginas, pag + 1), "▶", desabilitado=pag == paginas),
+               link_pag(paginas, "⏭", desabilitado=pag == paginas)]
     tamanhos = "".join(
-        f'<a href="?pag=1&tam={t}" target="_self" style="{ativo if t == tam else base}">{t}</a>'
+        f'<a href="?{urlencode({**extra, "pag": 1, "tam": t})}" target="_self" style="{ativo if t == tam else botao}">{t}</a>'
         for t in (20, 40, 60))
     info = 'style="font-size:14px;opacity:.75"'
     return (
@@ -672,6 +717,78 @@ def barra_paginacao(pag: int, paginas: int, tam: int, total: int) -> str:
         f'<span style="display:inline-flex;gap:2px;align-items:center">{"".join(partes)}</span>'
         f'<span style="display:inline-flex;gap:4px;align-items:center">{tamanhos}</span>'
         '</div>')
+
+
+def barra_filtros(qp, regimes: list, ufs: list, total: int, valor: float, periodo_txt: str) -> str:
+    import html as h
+    from urllib.parse import urlencode
+
+    def link(mud: dict) -> str:
+        d = {k: qp[k] for k in qp.keys() if k != "pag"}
+        for k, v in mud.items():
+            if v is None:
+                d.pop(k, None)
+            else:
+                d[k] = v
+        return "?" + urlencode(d)
+
+    botao = ("display:inline-block;padding:6px 12px;border-radius:6px;font-size:14px;text-decoration:none;"
+             "border:1px solid rgba(128,128,128,.35);color:inherit;margin:0 4px 6px 0;white-space:nowrap;line-height:1.2")
+    ligado = botao + ";background:#4DB6A0;color:#0b1f1c;border-color:#4DB6A0;font-weight:600"
+    campo = ("padding:6px 10px;border-radius:6px;border:1px solid rgba(128,128,128,.35);background:transparent;"
+             "color:inherit;font-size:14px;min-width:0")
+
+    def btn(texto, mud, ativo):
+        return f'<a href="{h.escape(link(mud))}" target="_self" style="{ligado if ativo else botao}">{texto}</a>'
+
+    ano = str(qp.get("y", ""))
+    sem = str(qp.get("s", ""))
+    tri = str(qp.get("t", ""))
+    u12 = str(qp.get("u12", "")) == "1"
+    ct = str(qp.get("ct", "todos"))
+    ano_base = ano if ano.isdigit() else "2026"
+    tudo = not ano and not u12 and not sem and not tri
+    periodos = [btn("Tudo", {"y": None, "s": None, "t": None, "u12": None}, tudo)]
+    periodos += [btn(a, {"y": a, "s": None, "t": None, "u12": None},
+                     ano == a and not sem and not tri and not u12) for a in ("2024", "2025", "2026")]
+    periodos.append(btn("Últimos 12 meses", {"u12": "1", "y": None, "s": None, "t": None}, u12))
+    semestres = [btn(f"{s}º sem", {"y": ano_base, "s": s, "t": None, "u12": None}, sem == s) for s in ("1", "2")]
+    trimestres = [btn(f"T{t}", {"y": ano_base, "t": t, "s": None, "u12": None}, tri == t) for t in ("1", "2", "3", "4")]
+    contratos = [btn("Sem contrato", {"ct": "sem"}, ct == "sem"),
+                 btn("Com contrato vigente", {"ct": "com"}, ct == "com"),
+                 btn("Todos", {"ct": "todos"}, ct == "todos")]
+
+    def opcoes(pares, atual):
+        return "".join(f'<option value="{h.escape(v)}"{" selected" if v == atual else ""}>{h.escape(r)}</option>'
+                       for v, r in pares)
+
+    reg_pares = [(r, r) for r in regimes]
+    uf_pares = [("Todas", "UF: todas")] + [(u, u) for u in ufs]
+    abc_pares = [("Todas", "todas"), ("A", "A"), ("B", "B"), ("C", "C")]
+    sem_pares = [("todos", "Todos"), ("verde", "Verde"), ("amarelo", "Amarelo"), ("vermelho", "Vermelho")]
+    ocultos = "".join(f'<input type="hidden" name="{k}" value="{h.escape(v)}">' for k, v in (
+        ("y", ano), ("s", sem), ("t", tri), ("u12", "1" if u12 else ""), ("ct", ct),
+        ("tam", str(qp.get("tam", "20")))))
+    formulario = (
+        '<form method="get" action="" target="_self" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px">'
+        + ocultos
+        + f'<input name="q" value="{h.escape(str(qp.get("q", "")))}" placeholder="Buscar por fantasia, razão, código, CNPJ..." style="{campo};flex:1 1 260px">'
+        + f'<select name="reg" style="{campo}">{opcoes(reg_pares, str(qp.get("reg", "Todos")))}</select>'
+        + f'<select name="uf" style="{campo}">{opcoes(uf_pares, str(qp.get("uf", "Todas")))}</select>'
+        + f'<select name="abcq" style="{campo}">{opcoes(abc_pares, str(qp.get("abcq", "Todas")))}</select>'
+        + f'<select name="abcv" style="{campo}">{opcoes(abc_pares, str(qp.get("abcv", "Todas")))}</select>'
+        + f'<select name="sem" style="{campo}">{opcoes(sem_pares, str(qp.get("sem", "todos")))}</select>'
+        + f'<button type="submit" style="{ligado}">Filtrar</button></form>')
+    cab = ('<div style="display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:14px;margin-bottom:6px">'
+           f'<span style="opacity:.8">{h.escape(periodo_txt)}</span>'
+           '<span style="opacity:.8">Fornecedores:</span>' + "".join(contratos) + '</div>')
+    linha_periodo = '<div style="margin-bottom:4px">' + "".join(periodos) + '</div>'
+    linha_sem = ('<div style="margin-bottom:4px"><span style="opacity:.7;font-size:13px;margin-right:6px">Semestre:</span>'
+                 + "".join(semestres)
+                 + '<span style="opacity:.7;font-size:13px;margin:0 6px">Trimestre:</span>' + "".join(trimestres) + '</div>')
+    resumo = (f'<div style="font-size:14px;opacity:.85;margin-top:6px">{total} fornecedores · '
+              f'R$ {_brl(valor)} no filtro</div>')
+    return '<div>' + cab + linha_periodo + linha_sem + formulario + resumo + '</div>'
 
 
 def painel():
@@ -753,17 +870,16 @@ def painel():
     formulario_manual(df)
 
     st.write("")
-    p1, p2, p3 = st.columns([1.2, 1.6, 1.6])
-    tipo_periodo = p1.selectbox("Período", ["Tudo", "Ano", "Semestre", "Trimestre", "Mês"], key="tipo_periodo")
-    recorte_periodo = p2.selectbox("Recorte", opcoes_recorte(tipo_periodo), key="recorte_periodo")
-    contrato_sel = p3.selectbox("Fornecedores", ["Todos", "Sem contrato", "Com contrato vigente"], key="contrato_sel")
-    f1, f2, f3, f4, f5, f6 = st.columns([3, 2, 2, 1.5, 1.5, 1.5])
-    busca = f1.text_input("Buscar fornecedor ou CNPJ", placeholder="Nome ou CNPJ", key="busca")
-    status_sel = f2.multiselect("Status", list(ROTULO.values()), key="status_sel")
-    regime_sel = f3.selectbox("Regime informado", ["Todos"] + REGIMES + ["Sem resposta"], key="regime_sel")
-    abc_qtd_sel = f4.selectbox("ABC qtd.", ["Todas", "A", "B", "C"], key="abc_qtd_sel")
-    abc_valor_sel = f5.selectbox("ABC valor", ["Todas", "A", "B", "C"], key="abc_valor_sel")
-    sem_sel = f6.selectbox("Semáforo", ["Todos", "🟢 Verde", "🟡 Amarelo", "🔴 Vermelho"], key="sem_sel")
+    qp = st.query_params
+    ano_sel, sem_per, tri_sel = str(qp.get("y", "")), str(qp.get("s", "")), str(qp.get("t", ""))
+    u12 = str(qp.get("u12", "")) == "1"
+    contrato_sel = str(qp.get("ct", "todos"))
+    busca = str(qp.get("q", "")).strip()
+    regime_sel = str(qp.get("reg", "Todos"))
+    uf_sel = str(qp.get("uf", "Todas"))
+    abc_qtd_sel = str(qp.get("abcq", "Todas"))
+    abc_valor_sel = str(qp.get("abcv", "Todas"))
+    sem_sel = str(qp.get("sem", "todos")).lower()
 
     tab = df.copy()
     # uma tabela só: inclui os CNPJs da situação fiscal que não estão no levantamento (sem envio)
@@ -783,6 +899,9 @@ def painel():
     tab["ABC valor"] = tab["ID"].map(abc["ABC_VALOR"]).fillna("")
     tab["Código"] = tab["ID"].map(abc["CODIGOS"]).fillna("")
     tab["Telefone"] = tab["ID"].map(telefones_cadastro(horario_vigente(agora).isoformat())).fillna("")
+    uf_map = uf_cadastro(horario_vigente(agora).isoformat())
+    tab["UF"] = tab["ID"].map(uf_map).fillna("")
+    ufs_opcoes = sorted(v for v in uf_map.dropna().unique() if v)
     tab["Semáforo fiscal"] = tab["ID"].map(semaforo_fiscal(horario_vigente(agora).isoformat())).map(lambda s: EMOJI_SEMAFORO.get(s, "")).fillna("")
     sf = situacao_fiscal(horario_vigente(agora).isoformat())
     if sf.empty:
@@ -795,7 +914,8 @@ def painel():
     cm, ct = compras_contratos(horario_vigente(agora).isoformat())
     estado = ct.groupby("CNPJ")["SITUACAO"].apply(lambda s: "Vigente" if (s == "Vigente").any() else "Encerrado") if not ct.empty else pd.Series(dtype=str)
     tab["Contrato"] = tab["ID"].map(estado).fillna("Sem contrato")
-    meses = meses_do_recorte(tipo_periodo, recorte_periodo)
+    ultimo_ym = int(cm["YM"].max()) if not cm.empty else None
+    meses = meses_pelos_parametros(ano_sel, sem_per, tri_sel, u12, ultimo_ym)
     if not cm.empty:
         base_cm = cm if meses is None else cm[cm.apply(lambda r: (int(r["ANO"]), int(r["MES"])) in meses, axis=1)]
         resumo = base_cm.groupby("CNPJ").agg(qtd=("QTD", "sum"), valor=("VALOR", "sum"),
@@ -808,31 +928,31 @@ def painel():
     tab["Primeira compra"] = tab["ID"].map(resumo["ini"]).map(formato_mes).fillna("")
     tab["Última compra"] = tab["ID"].map(resumo["fim"]).map(formato_mes).fillna("")
     if busca:
-        b = busca.strip().upper()
+        b = busca.upper()
         dig = "".join(ch for ch in b if ch.isdigit())
         tab = tab[tab["FORNECEDOR"].str.upper().str.contains(b, regex=False)
                   | (tab["ID"].str.contains(dig, regex=False) if dig else False)]
-    if status_sel:
-        tab = tab[tab["Status"].isin(status_sel)]
     if regime_sel == "Sem resposta":
         tab = tab[tab["REGIME_INFORMADO"] == ""]
     elif regime_sel != "Todos":
         tab = tab[tab["REGIME_INFORMADO"] == regime_sel]
+    if uf_sel != "Todas":
+        tab = tab[tab["UF"] == uf_sel]
     if abc_qtd_sel != "Todas":
         tab = tab[tab["ABC qtd."] == abc_qtd_sel]
     if abc_valor_sel != "Todas":
         tab = tab[tab["ABC valor"] == abc_valor_sel]
-    if sem_sel != "Todos":
-        tab = tab[tab["Semáforo fiscal"] == sem_sel.split(" ")[0]]
-    if contrato_sel == "Sem contrato":
+    if sem_sel in EMOJI_POR_NOME:
+        tab = tab[tab["Semáforo fiscal"] == EMOJI_POR_NOME[sem_sel]]
+    if contrato_sel == "sem":
         tab = tab[tab["Contrato"] == "Sem contrato"]
-    elif contrato_sel == "Com contrato vigente":
+    elif contrato_sel == "com":
         tab = tab[tab["Contrato"] == "Vigente"]
 
     tab["Origem do regime"] = tab["ORIGEM_REGIME"].where(tab["ORIGEM_REGIME"] != "",
                                                           tab["REGIME_INFORMADO"].map(lambda x: "e-mail" if x else ""))
     tab["Período"] = tab["Primeira compra"] + " a " + tab["Última compra"]
-    vis = (tab[["FORNECEDOR", "Compras (qtd)", "Valor no período", "Ticket", "ABC qtd.", "ABC valor", "Período", "CNPJ",
+    vis = (tab[["FORNECEDOR", "Compras (qtd)", "Valor no período", "Ticket", "ABC qtd.", "ABC valor", "Período", "CNPJ", "UF",
                "REGIME_INFORMADO", "REGIME_SUGERIDO_API", "Código", "Semáforo fiscal", "Situação", "CND", "Protestos",
                "SUFRAMA", "Contrato", "Telefone", "EMAILS", "Status", "Origem do regime", "Divergência",
                "Primeira compra", "Última compra", "DOCUMENTO_RECEBIDO", "DATA_ENVIO", "QTD_LEMBRETES",
@@ -841,6 +961,16 @@ def painel():
                 "FORNECEDOR": "Fornecedor", "REGIME_INFORMADO": "Regime informado", "REGIME_SUGERIDO_API": "Sugerido (API)",
                 "DOCUMENTO_RECEBIDO": "Documento", "DATA_ENVIO": "Enviado em", "QTD_LEMBRETES": "Lembretes",
                 "DATA_RESPOSTA": "Respondeu em", "EMAILS": "E-mails", "OBSERVACOES": "Observações"}))
+    import calendar
+    if meses:
+        a1, m1 = min(meses)
+        a2, m2 = max(meses)
+    else:
+        a1, m1 = divmod(int(cm["YM"].min()), 100) if not cm.empty else (2024, 1)
+        a2, m2 = divmod(ultimo_ym, 100) if ultimo_ym else (2026, 12)
+    periodo_txt = f"De 01/{m1:02d}/{a1} até {calendar.monthrange(a2, m2)[1]:02d}/{m2:02d}/{a2}"
+    st.markdown(barra_filtros(qp, ["Todos"] + REGIMES + ["Sem resposta"], ufs_opcoes, len(vis),
+                              float(vis["Valor no período"].sum()), periodo_txt), unsafe_allow_html=True)
     cab, bt = st.columns([4, 1])
     cab.caption(f"{len(vis)} fornecedor(es) na lista · classe ABC pela quantidade de notas e pelo valor comprado")
     bt.download_button("Baixar Excel", excel(vis), file_name=f"levantamento_regime_{datetime.date.today():%Y%m%d}.xlsx",
@@ -856,7 +986,8 @@ def painel():
     ini = (pag - 1) * tam
     st.markdown(TABELA_CSS, unsafe_allow_html=True)
     st.markdown(tabela_relatorio(vis.iloc[ini:ini + tam]), unsafe_allow_html=True)
-    st.markdown(barra_paginacao(pag, paginas, tam, len(vis)), unsafe_allow_html=True)
+    extra = {k: qp[k] for k in qp.keys() if k not in ("pag", "tam")}
+    st.markdown(barra_paginacao(pag, paginas, tam, len(vis), extra), unsafe_allow_html=True)
 
 
 if LOGIN_ATIVO and "usuario" not in st.session_state:
