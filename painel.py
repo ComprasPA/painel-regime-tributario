@@ -624,7 +624,7 @@ def tabela_relatorio(linhas: pd.DataFrame) -> str:
                 except (TypeError, ValueError):
                     cel = ""
                 try:
-                    cel += f'<div class="s">ticket R$ {_brl(float(r.get("Ticket")))}</div>'
+                    cel += f'<div class="s">média R$ {_brl(float(r.get("Ticket")))}</div>'
                 except (TypeError, ValueError):
                     pass
                 classe = "n nw"
